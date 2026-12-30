@@ -1,0 +1,7 @@
+[submodule "iDroid"]
+	path = iDroid
+	url = https://github.com/tiann/iDroid.git
+	branch = master
+[submodule "IpaEngine"]
+	path = IpaEngine
+	url = https://github.com/ipaengine/IpaEngine.git
