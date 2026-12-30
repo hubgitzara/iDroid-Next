@@ -1,0 +1,59 @@
+name: iDroid-Next APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  NDK_VERSION: 29.0.14206865
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Install Android toolchains
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          yes | "$SDKMANAGER" "platforms;android-37" "ndk;$NDK_VERSION" >/dev/null
+          test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
+          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
+          sudo apt-get update -q
+          sudo apt-get install -y -q ninja-build zip
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: iDroid/tools/fwprep/go.mod
+          cache-dependency-path: iDroid/tools/fwprep/go.sum
+      - name: Apply LSE compatibility layer
+        run: |
+          test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
+          test "$(git -C IpaEngine rev-parse HEAD)" = "20ffc52ae016d493e7329ec7ee683aae627dd31c"
+          cp -a IpaEngine/overlay/kernel/. iDroid/kernel/
+          cp IpaEngine/overlay/CMakeLists.txt iDroid/CMakeLists.txt
+          python3 .github/idroid-next-patch.py
+      - name: Build ARM64 kernel with LSE fallback
+        working-directory: iDroid
+        run: scripts/build.sh
+      - name: Build firmware preparation library
+        working-directory: iDroid
+        run: scripts/build-fwprep.sh android
+      - name: Package Android APK
+        working-directory: iDroid
+        run: |
+          scripts/build-apk.sh | tee build/apk.log
+          test -s build/apk/idroid.apk
+          mkdir -p ../out
+          cp build/apk/idroid.apk ../out/iDroid-Next.apk
+          (cd ../out && sha256sum iDroid-Next.apk | tee iDroid-Next.apk.sha256)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: iDroid-Next
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
