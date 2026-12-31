@@ -147,6 +147,11 @@ replace_once(
 )
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
+    '#include <asm/sigcontext.h>\n',
+    '#include <asm/hwcap.h>\n#include <asm/sigcontext.h>\n'
+)
+replace_once(
+    "iDroid/kernel/isa_compat.cpp",
     '#include "pacga.h"\n',
     '#include "pacga.h"\n#include "fp16.h"\n'
 )
