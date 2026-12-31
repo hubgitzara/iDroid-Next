@@ -45,12 +45,6 @@ replace_once(
     '    private static final String[] CPU_EMULATED = {"atomics", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
 )
 
-replace_once(
-    "iDroid/scripts/build-apk.sh",
-    'JAR="$SDK/platforms/android-37.0/android.jar"\n[ -f "$JAR" ] || JAR="$SDK/platforms/android-37/android.jar"',
-    'JAR="$SDK/platforms/android-36/android.jar"'
-)
-
 print("iDroid-Next: upstream update prompt disabled; Android SDK platform path normalized.")
 
 
