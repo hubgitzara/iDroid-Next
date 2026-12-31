@@ -47,7 +47,8 @@ struct Decoded {
   if ((insn & 0x3fa07c00u) == 0x08a07c00u) {
     d.kind = Kind::kCompareSwap;
     d.element_size = static_cast<uint8_t>(1u << ((insn >> 30) & 3u));
-    d.acquire = (insn & (1u << 22)) != 0;
+    // CAS acquire is suppressed when the compare/result register is WZR/XZR.
+    d.acquire = (insn & (1u << 22)) != 0 && d.rs != 31;
     d.release = (insn & (1u << 15)) != 0;
     *out = d;
     return true;
@@ -60,7 +61,8 @@ struct Decoded {
     if (op > 8u) return false;
     d.kind = Kind::kAtomicRmw;
     d.element_size = static_cast<uint8_t>(1u << ((insn >> 30) & 3u));
-    d.acquire = (insn & (1u << 23)) != 0;
+    // LD<OP>/SWP suppress acquire when the old-value destination is WZR/XZR.
+    d.acquire = (insn & (1u << 23)) != 0 && d.rt != 31;
     d.release = (insn & (1u << 22)) != 0;
     if (op == 8u) {
       d.atomic_op = AtomicOp::kSwap;
