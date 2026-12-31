@@ -37,20 +37,17 @@ jobs:
         run: python3 .github/idroid-next-patch.py
       - name: Verify LSE implementation is integrated before packaging
         run: |
-          # Do not overlay an alternate kernel/CMake project onto original iDroid.
-          if ! grep -q "HWCAP_ATOMICS" iDroid/kernel/isa_compat.cpp; then
-            echo "::error::LSE fallback is not integrated into iDroid's SIGILL compatibility path."
-            echo "Refusing to publish an APK that would still require hardware LSE."
-            exit 1
-          fi
-          if ! grep -q "lse::" iDroid/kernel/isa_compat.cpp; then
-            echo "::error::LSE decoder/emulator is not called from iDroid's ISA compatibility handler."
-            exit 1
-          fi
-          if ! grep -q "lse.cpp" iDroid/CMakeLists.txt; then
-            echo "::error::LSE emulator source is not included in iDroid's native build."
-            exit 1
-          fi
+          # Keep the original iDroid loader and SpringBoard; require the LSE-only SIGILL stub path.
+          grep -q "old_cpu::emulate" iDroid/kernel/isa_compat.cpp
+          grep -q "HWCAP_ATOMICS" iDroid/kernel/old_cpu.cpp
+          grep -q "lse::" iDroid/kernel/stubs.cpp
+          grep -q "kernel/lse.cpp" iDroid/CMakeLists.txt
+          grep -q "reserve_stub_regions();" iDroid/kernel/loader.cpp
+          grep -q 'old_cpu_loader.inc' iDroid/kernel/loader.cpp
+          grep -q -- "-march=armv8-a" iDroid/CMakeLists.txt
+          test -s iDroid/kernel/lse.cpp
+          test -s iDroid/kernel/stubs.cpp
+          test -s iDroid/kernel/old_cpu.cpp
       - name: Build ARM64 kernel
         working-directory: iDroid
         run: scripts/build.sh
