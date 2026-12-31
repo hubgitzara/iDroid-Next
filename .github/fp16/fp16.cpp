@@ -378,6 +378,34 @@ bool emulate(mcontext_t& m, uint32_t insn) {
     return false;
   }
 
+  // Fixed-point <-> scalar FP16 conversions (SCVTF/UCVTF/FCVTZ{S,U}).
+  if ((insn & 0x7fe00000u) == 0x1ec00000u) {
+    const bool is64 = (insn >> 31) != 0;
+    const unsigned rmode = (insn >> 19) & 3u, opc = (insn >> 16) & 7u;
+    const unsigned scale = (insn >> 10) & 63u;
+    if (!is64 && scale < 32u) return false;
+    const int fbits = 64 - static_cast<int>(scale);
+    if (rmode == 0 && (opc == 2 || opc == 3)) {
+      const uint64_t raw = read_x(m, rn);
+      const double integer = opc == 2
+          ? static_cast<double>(is64 ? static_cast<int64_t>(raw) : static_cast<int32_t>(raw))
+          : static_cast<double>(is64 ? raw : static_cast<uint32_t>(raw));
+      put_h(*fp, rd, double_to_half(std::ldexp(integer, -fbits), fpcr, flags));
+      fp->fpsr |= flags;
+      m.pc += 4;
+      return true;
+    }
+    if (rmode == 3 && (opc == 0 || opc == 1)) {
+      const double scaled = std::ldexp(half_to_double(get_h(*fp, rn), fpcr), fbits);
+      const uint64_t value = to_integer(scaled, opc == 1, is64, 3u, flags);
+      write_x(m, rd, value, is64);
+      fp->fpsr |= flags;
+      m.pc += 4;
+      return true;
+    }
+    return false;
+  }
+
   return false;
 }
 }  // namespace idroid::fp16
