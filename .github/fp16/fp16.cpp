@@ -206,7 +206,7 @@ uint64_t to_integer(double x, bool is_unsigned, bool is64, uint32_t mode, uint32
   if (rounded != x) flags |= kFpsrIxc;
   const double upper = is64 ? (is_unsigned ? 18446744073709551616.0 : 9223372036854775808.0)
                             : (is_unsigned ? 4294967296.0 : 2147483648.0);
-  const double lower = is_unsigned ? 0.0 : -upper / 2.0;
+  const double lower = is_unsigned ? 0.0 : -upper;
   if (rounded < lower || rounded >= upper) {
     flags |= kFpsrIoc;
     if (is_unsigned) return rounded < 0 ? 0 : (is64 ? UINT64_MAX : UINT32_MAX);
