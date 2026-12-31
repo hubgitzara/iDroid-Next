@@ -35,6 +35,17 @@ replace_once(
 )
 
 replace_once(
+    "iDroid/app/src/dev/idroid/panel/Setup.java",
+    '    private static final String[] CPU_REQUIRED = {"atomics"};',
+    '    private static final String[] CPU_REQUIRED = {};'
+)
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/Setup.java",
+    '    private static final String[] CPU_EMULATED = {"lrcpc", "jscvt", "paca", "pacg", "sha3"};',
+    '    private static final String[] CPU_EMULATED = {"atomics", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
+)
+
+replace_once(
     "iDroid/scripts/build-apk.sh",
     'JAR="$SDK/platforms/android-37.0/android.jar"\n[ -f "$JAR" ] || JAR="$SDK/platforms/android-37/android.jar"',
     'JAR="$SDK/platforms/android-36/android.jar"'
