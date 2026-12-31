@@ -185,6 +185,24 @@ uint64_t compare_h(uint16_t ah, uint16_t bh, bool signal, uint32_t fpcr, uint32_
   return a < b ? 8 : 2;  // less / greater
 }
 
+double minmax_h(uint16_t ah, uint16_t bh, bool maximum, bool number,
+                uint32_t fpcr, uint32_t& flags) {
+  const bool a_nan = is_nan_h(ah), b_nan = is_nan_h(bh);
+  if (is_snan_h(ah) || is_snan_h(bh)) flags |= kFpsrIoc;
+  if ((!number && (a_nan || b_nan)) || (a_nan && b_nan))
+    return std::numeric_limits<double>::quiet_NaN();
+  if (a_nan) return half_to_double(bh, fpcr);
+  if (b_nan) return half_to_double(ah, fpcr);
+
+  const double a = half_to_double(ah, fpcr), b = half_to_double(bh, fpcr);
+  if (a == 0.0 && b == 0.0) {
+    const bool negative = maximum ? (std::signbit(a) && std::signbit(b))
+                                  : (std::signbit(a) || std::signbit(b));
+    return std::copysign(0.0, negative ? -1.0 : 1.0);
+  }
+  return maximum ? (a > b ? a : b) : (a < b ? a : b);
+}
+
 uint16_t immediate_h(unsigned imm) {
   const unsigned b6 = (imm >> 6) & 1u;
   const unsigned exp = ((b6 ^ 1u) << 4) | (b6 ? 0xcu : 0u) | ((imm >> 4) & 3u);
@@ -298,10 +316,10 @@ bool emulate(mcontext_t& m, uint32_t insn) {
         result = a / b; break;
       case 2: result = a + b; break;
       case 3: result = a - b; break;
-      case 4: result = std::fmax(a, b); break;
-      case 5: result = std::fmin(a, b); break;
-      case 6: result = std::fmax(a, b); break;
-      case 7: result = std::fmin(a, b); break;
+      case 4: result = minmax_h(get_h(*fp, rn), get_h(*fp, rm), true, false, fpcr, flags); break;
+      case 5: result = minmax_h(get_h(*fp, rn), get_h(*fp, rm), false, false, fpcr, flags); break;
+      case 6: result = minmax_h(get_h(*fp, rn), get_h(*fp, rm), true, true, fpcr, flags); break;
+      case 7: result = minmax_h(get_h(*fp, rn), get_h(*fp, rm), false, true, fpcr, flags); break;
       case 8: result = -(a * b); break;
       default: return false;
     }
@@ -325,8 +343,8 @@ bool emulate(mcontext_t& m, uint32_t insn) {
     double x = half_to_double(get_h(*fp, rn), fpcr);
     const double y = half_to_double(get_h(*fp, rm), fpcr);
     double addend = half_to_double(get_h(*fp, ra), fpcr);
-    if (o1) addend = -addend;
-    if (o1 != o0) x = -x;
+    if (o0) addend = -addend;
+    if (o1) x = -x;
     put_h(*fp, rd, double_to_half(std::fma(x, y, addend), fpcr, flags));
     fp->fpsr |= flags;
     m.pc += 4;
