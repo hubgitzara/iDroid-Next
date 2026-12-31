@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Host-side regression tests for the scalar FP16 signal-context emulator.
+// The small headers in test_include provide the AArch64 context layout.
+#include "fp16.h"
+
+#include <asm/sigcontext.h>
+
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <iostream>
+
+namespace {
+void reset(mcontext_t& m) {
+  std::memset(&m, 0, sizeof m);
+  auto* fp = reinterpret_cast<fpsimd_context*>(m.__reserved);
+  fp->head.magic = FPSIMD_MAGIC;
+  fp->head.size = sizeof(*fp);
+}
+
+fpsimd_context& fp(mcontext_t& m) {
+  return *reinterpret_cast<fpsimd_context*>(m.__reserved);
+}
+
+void put_h(mcontext_t& m, unsigned reg, uint16_t value) {
+  std::memcpy(&fp(m).vregs[reg], &value, sizeof value);
+}
+
+uint16_t get_h(const mcontext_t& m, unsigned reg) {
+  uint16_t value = 0;
+  std::memcpy(&value, &reinterpret_cast<const fpsimd_context*>(m.__reserved)->vregs[reg],
+              sizeof value);
+  return value;
+}
+
+void run(mcontext_t& m, uint32_t instruction) {
+  assert(idroid::fp16::emulate(m, instruction));
+}
+}  // namespace
+
+int main() {
+  // The two FMOV immediates seen in the iDroid guest SIGILL log.
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x1000;
+    run(m, 0x1eee1000u);  // fmov h0, #1.0
+    assert(get_h(m, 0) == 0x3c00u);
+    assert(m.pc == 0x1004u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    run(m, 0x1ee11001u);  // fmov h1, #3.0
+    assert(get_h(m, 1) == 0x4200u);
+  }
+
+  // A normal scalar operation still rounds back to the FP16 representation.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 7, 0x3c00u);  // 1.0
+    put_h(m, 8, 0x4000u);  // 2.0
+    run(m, 0x1ee828e6u);  // fadd h6, h7, h8
+    assert(get_h(m, 6) == 0x4200u);
+  }
+
+  // FMSUB is (a * b) - c; FNMADD is -(a * b) + c.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 5, 0x4000u);  // 2.0
+    put_h(m, 6, 0x4200u);  // 3.0
+    put_h(m, 7, 0x4400u);  // 4.0
+    run(m, 0x1fc69ca4u);  // fmsub h4, h5, h6, h7
+    assert(get_h(m, 4) == 0x4000u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 9, 0x4000u);   // 2.0
+    put_h(m, 10, 0x4200u);  // 3.0
+    put_h(m, 11, 0x4800u);  // 8.0
+    run(m, 0x1fea2d28u);  // fnmadd h8, h9, h10, h11
+    assert(get_h(m, 8) == 0x4000u);
+  }
+
+  // FMAX propagates a quiet NaN; FMAXNM chooses the numeric operand.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 13, 0x7e01u);
+    put_h(m, 14, 0x3c00u);
+    run(m, 0x1eee49acu);  // fmax h12, h13, h14
+    assert(get_h(m, 12) == 0x7e00u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 19, 0x7e01u);
+    put_h(m, 20, 0x3c00u);
+    run(m, 0x1ef46a72u);  // fmaxnm h18, h19, h20
+    assert(get_h(m, 18) == 0x3c00u);
+  }
+
+  // IEEE signed-zero selection: max chooses +0, min chooses -0.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 13, 0x8000u);
+    put_h(m, 14, 0x0000u);
+    run(m, 0x1eee49acu);  // fmax h12, h13, h14
+    assert(get_h(m, 12) == 0x0000u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 16, 0x8000u);
+    put_h(m, 17, 0x0000u);
+    run(m, 0x1ef15a0fu);  // fmin h15, h16, h17
+    assert(get_h(m, 15) == 0x8000u);
+  }
+
+  std::cout << "scalar FP16 regression tests passed\n";
+  return 0;
+}
