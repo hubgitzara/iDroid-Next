@@ -61,6 +61,8 @@ int main() {
   expect_decode(0xc8ff7c41u, Kind::kCompareSwap, 8, 31, 1, 2, false, false, "CASA XZR compare has no acquire");
   expect_decode(0x08207c82u, Kind::kCompareSwapPair, 4, 0, 2, 4, false, false, "CASP W pair");
   expect_decode(0x4864fd06u, Kind::kCompareSwapPair, 8, 4, 6, 8, true, true, "CASPAL X pair");
+  expect_decode(0x487e7c1cu, Kind::kCompareSwapPair, 8, 30, 28, 0, true, false, "CASPA X pair ending in XZR");
+  expect_decode(0x483efc1cu, Kind::kCompareSwapPair, 8, 30, 28, 0, false, true, "CASPL X pair ending in XZR");
   expect_decode(0x0828fd8au, Kind::kCompareSwapPair, 4, 8, 10, 12, false, true, "CASPL W pair");
 
   Decoded untouched{};
