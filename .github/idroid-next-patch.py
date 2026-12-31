@@ -33,4 +33,11 @@ replace_once(
     'static final String REPO = "tiann/iDroid";',
     'static final String REPO = "hubgitzara/iDroid-Next";'
 )
-print("iDroid-Next: upstream update prompt and settings controls disabled.")
+
+replace_once(
+    "iDroid/scripts/build-apk.sh",
+    'JAR="$SDK/platforms/android-37.0/android.jar"\n[ -f "$JAR" ] || JAR="$SDK/platforms/android-37/android.jar"',
+    'JAR="$SDK/platforms/android-36/android.jar"'
+)
+
+print("iDroid-Next: upstream update prompt disabled; Android SDK platform path normalized.")
