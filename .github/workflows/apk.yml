@@ -30,14 +30,12 @@ jobs:
         with:
           go-version-file: iDroid/tools/fwprep/go.mod
           cache-dependency-path: iDroid/tools/fwprep/go.sum
-      - name: Verify pinned sources
+      - name: Verify pinned iDroid source
         run: |
           test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
-          test "$(git -C IpaEngine rev-parse HEAD)" = "20ffc52ae016d493e7329ec7ee683aae627dd31c"
       - name: Verify LSE implementation is integrated before packaging
         run: |
-          # Do not overlay an entire alternate kernel/CMake project onto iDroid.
-          # That previously mixed two application trees and did not prove LSE support.
+          # Do not overlay an alternate kernel/CMake project onto original iDroid.
           if ! grep -q "HWCAP_ATOMICS" iDroid/kernel/isa_compat.cpp; then
             echo "::error::LSE fallback is not integrated into iDroid's SIGILL compatibility path."
             echo "Refusing to publish an APK that would still require hardware LSE."
