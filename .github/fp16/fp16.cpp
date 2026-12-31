@@ -90,7 +90,6 @@ uint32_t round_unsigned(double x, bool neg, uint32_t mode, bool& inexact) {
       if (frac > 0.5 || (frac == 0.5 && std::fmod(base, 2.0) != 0.0)) out += 1.0;
       break;                                              // nearest-even
   }
-  if (mode == 4 && frac >= 0.5) out += 1.0;               // nearest ties away
   return out < 0.0 ? 0u : static_cast<uint32_t>(out);
 }
 
@@ -140,12 +139,21 @@ uint16_t double_to_half(double value, uint32_t fpcr, uint32_t& flags) {
 }
 
 double round_integral(double x, uint32_t mode) {
-  switch (mode & 3u) {
-    case 1: return std::ceil(x);
-    case 2: return std::floor(x);
-    case 3: return std::trunc(x);
-    default: return std::nearbyint(x);
+  const bool neg = std::signbit(x);
+  const double a = std::fabs(x);
+  const double base = std::floor(a);
+  const double frac = a - base;
+  double out = base;
+  switch (mode & 7u) {
+    case 1: if (!neg && frac != 0.0) out += 1.0; break;
+    case 2: if (neg && frac != 0.0) out += 1.0; break;
+    case 3: break;
+    case 4: if (frac >= 0.5) out += 1.0; break;
+    default:
+      if (frac > 0.5 || (frac == 0.5 && std::fmod(base, 2.0) != 0.0)) out += 1.0;
+      break;
   }
+  return neg ? -out : out;
 }
 
 bool cond_holds(uint64_t pstate, unsigned cond) {
