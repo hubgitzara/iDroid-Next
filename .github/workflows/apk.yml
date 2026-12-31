@@ -151,3 +151,57 @@ jobs:
           path: out/
           if-no-files-found: error
           retention-days: 14
+
+  fp16-arm64-emulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install AArch64 cross compiler and QEMU
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++-aarch64-linux-gnu qemu-user
+      - name: Run scalar FP16 tests on emulated ARMv8.0 CPU
+        run: |
+          aarch64-linux-gnu-g++ -std=c++20 -Wall -Wextra -march=armv8-a \
+            -I .github/fp16/test_include \
+            -I .github/fp16 \
+            .github/fp16/fp16.cpp .github/fp16/test.cpp \
+            -o /tmp/idroid-fp16-aarch64-tests
+          qemu-aarch64 -cpu cortex-a53 -L /usr/aarch64-linux-gnu \
+            /tmp/idroid-fp16-aarch64-tests
+
+  android-emulator-smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: iDroid-Next
+          path: out
+      - name: Install and launch APK on Android 15 emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -camera-front none
+          disable-animations: true
+          script: |
+            set -eu
+            adb install -r out/iDroid-Next.apk
+            adb shell monkey -p dev.idroid.panel 1
+            for i in $(seq 1 30); do
+              if adb shell pidof dev.idroid.panel >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            adb shell pidof dev.idroid.panel >/dev/null
+            adb logcat -d -t 1500 > /tmp/idroid-emulator-logcat.txt
+            if grep -E 'FATAL EXCEPTION|UnsatisfiedLinkError|dlopen failed' /tmp/idroid-emulator-logcat.txt; then
+              echo "::error::iDroid crashed or failed to load a native library on the emulator"
+              exit 1
+            fi
+            echo "Android emulator smoke test passed. iOS guest boot and GPU virtualization are not tested here."
