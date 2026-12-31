@@ -41,9 +41,14 @@ void reserve_stub_regions() {
     if (isa_compat::pacga_stubs()) lo += kPacgaRegionBytes;
     if (lo < vm::kSharedRegionBase || lo + kStubRegionBytes > vm::kNestingStart) continue;
     if (g_nro_ranges >= kMaxRoRanges || !vm::claim_if_free(lo, kStubRegionBytes)) continue;
-    if (mmap(reinterpret_cast<void*>(lo), kStubRegionBytes, PROT_READ | PROT_EXEC,
-             MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0) == MAP_FAILED ||
-        !g_stub_sites.add_cache_region(lo, lo + kStubRegionBytes)) {
+    void* mem = mmap(reinterpret_cast<void*>(lo), kStubRegionBytes, PROT_READ | PROT_EXEC,
+                      MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    if (mem == MAP_FAILED) {
+      vm::mark(lo, kStubRegionBytes, false);
+      continue;
+    }
+    if (!g_stub_sites.add_cache_region(lo, lo + kStubRegionBytes)) {
+      munmap(mem, kStubRegionBytes);
       vm::mark(lo, kStubRegionBytes, false);
       continue;
     }
