@@ -1,0 +1,22 @@
+name: LSE decoder tests
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  decoder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compile and run instruction decoder tests
+        run: |
+          clang++ -std=c++20 -Wall -Wextra -Werror -pedantic -O2 \
+            tests/lse_decode_test.cpp -o /tmp/lse_decode_test
+          /tmp/lse_decode_test
