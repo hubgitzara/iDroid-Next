@@ -105,3 +105,18 @@ void forget_all() {
 )
 
 print("iDroid-Next: LSE compatibility added; original SpringBoard and app UI retained.")
+
+
+# Keep the development updater inside the pinned upstream 0.11.x version line.
+# A release from another series (for example 14.1) must never be offered by this build.
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/UpdateCheck.java",
+    """            android.util.Log.i("iDroid", "update check: " + (newer == null ? "the latest" : newer.version + " is newer")
+                    + (ofApi ? " (asked of the API)" : " (asked of the site)"));""",
+    """            if (newer != null && !newer.version.startsWith("0.11.")) {
+                android.util.Log.w("iDroid", "update check: ignoring out-of-track version " + newer.version);
+                newer = null;
+            }
+            android.util.Log.i("iDroid", "update check: " + (newer == null ? "the latest" : newer.version + " is newer")
+                    + (ofApi ? " (asked of the API)" : " (asked of the site)"));"""
+)
