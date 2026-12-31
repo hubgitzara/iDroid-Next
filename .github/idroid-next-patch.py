@@ -120,3 +120,55 @@ replace_once(
             android.util.Log.i("iDroid", "update check: " + (newer == null ? "the latest" : newer.version + " is newer")
                     + (ofApi ? " (asked of the API)" : " (asked of the site)"));"""
 )
+
+
+# iDroid-Next: install scalar FEAT_FP16 fallback for ARMv8.0 hosts without FPHP.
+for name in ("fp16.h", "fp16.cpp"):
+    src = Path(".github/fp16") / name
+    dst = Path("iDroid/kernel") / name
+    if not src.is_file():
+        raise SystemExit(f"Missing FP16 source template: {src}")
+    dst.write_text(src.read_text())
+
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/Setup.java",
+    'CPU_EMULATED = {"atomics", "lrcpc", "jscvt", "paca", "pacg", "sha3"};',
+    'CPU_EMULATED = {"atomics", "fphp", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
+)
+replace_once(
+    "iDroid/CMakeLists.txt",
+    'set_source_files_properties(kernel/isa_compat.cpp kernel/loader.cpp kernel/old_cpu.cpp kernel/stubs.cpp kernel/lse.cpp PROPERTIES COMPILE_OPTIONS "-march=armv8-a;-mno-outline-atomics")',
+    'set_source_files_properties(kernel/isa_compat.cpp kernel/loader.cpp kernel/old_cpu.cpp kernel/stubs.cpp kernel/lse.cpp kernel/fp16.cpp PROPERTIES COMPILE_OPTIONS "-march=armv8-a;-mno-outline-atomics")'
+)
+replace_once(
+    "iDroid/CMakeLists.txt",
+    "  kernel/isa_compat.cpp\n",
+    "  kernel/isa_compat.cpp\n  kernel/fp16.cpp\n"
+)
+replace_once(
+    "iDroid/kernel/isa_compat.cpp",
+    '#include "pacga.h"\n',
+    '#include "pacga.h"\n#include "fp16.h"\n'
+)
+replace_once(
+    "iDroid/kernel/isa_compat.cpp",
+    "bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_sha3;",
+    "bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_sha3, g_fp16;"
+)
+replace_once(
+    "iDroid/kernel/isa_compat.cpp",
+    '  g_sha3 = !(hwcap & HWCAP_SHA3);\n',
+    '  g_sha3 = !(hwcap & HWCAP_SHA3);\n  g_fp16 = !(hwcap & HWCAP_FPHP);\n'
+)
+replace_once(
+    "iDroid/kernel/isa_compat.cpp",
+    '  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_sha3)\n    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s", g_jscvt ? " JSCVT" : "",\n         g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "",\n         g_rcpc ? " RCpc" : "", g_sha3 ? " SHA3" : "");',
+    '  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_sha3 || g_fp16)\n    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s%s", g_jscvt ? " JSCVT" : "",\n         g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "",\n         g_rcpc ? " RCpc" : "", g_sha3 ? " SHA3" : "", g_fp16 ? " FP16" : "");'
+)
+replace_once(
+    "iDroid/kernel/isa_compat.cpp",
+    '  if (old_cpu::needed()) {\n    Hold hold(g_ranges_lock);\n    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;\n  }\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3) return false;',
+    '  if (old_cpu::needed()) {\n    Hold hold(g_ranges_lock);\n    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;\n  }\n  if (g_fp16 && fp16::emulate(m, insn)) return true;\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3 && !g_fp16) return false;'
+)
+
+print("iDroid-Next: scalar FP16 fallback added beside the existing LSE compatibility layer.")
