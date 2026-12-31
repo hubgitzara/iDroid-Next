@@ -45,6 +45,8 @@ jobs:
           grep -q "reserve_stub_regions();" iDroid/kernel/loader.cpp
           grep -q 'old_cpu_loader.inc' iDroid/kernel/loader.cpp
           grep -q -- "-march=armv8-a" iDroid/CMakeLists.txt
+          grep -q 'CPU_REQUIRED = {};' iDroid/app/src/dev/idroid/panel/Setup.java
+          grep -q 'CPU_EMULATED = {"atomics",' iDroid/app/src/dev/idroid/panel/Setup.java
           test -s iDroid/kernel/lse.cpp
           test -s iDroid/kernel/stubs.cpp
           test -s iDroid/kernel/old_cpu.cpp
