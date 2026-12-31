@@ -4,15 +4,27 @@
 // Build for baseline ARMv8-A with outline atomics disabled. The generated assembly must
 // not contain FEAT_LSE mnemonics.
 
-#include <cstdint>
-#include <type_traits>
+using uint8_t = unsigned char;
+using uint16_t = unsigned short;
+using uint32_t = unsigned int;
+using uint64_t = unsigned long long;
+using int8_t = signed char;
+using int16_t = signed short;
+using int32_t = signed int;
+using int64_t = signed long long;
+
+template <typename T> struct signed_type;
+template <> struct signed_type<uint8_t> { using type = int8_t; };
+template <> struct signed_type<uint16_t> { using type = int16_t; };
+template <> struct signed_type<uint32_t> { using type = int32_t; };
+template <> struct signed_type<uint64_t> { using type = int64_t; };
 
 namespace {
 enum : unsigned { kAdd, kClear, kXor, kSet, kSMax, kSMin, kUMax, kUMin, kSwap };
 
 template <typename T>
 T apply(T old_value, T operand, unsigned op) {
-  using S = std::make_signed_t<T>;
+  using S = typename signed_type<T>::type;
   switch (op) {
     case kAdd: return static_cast<T>(old_value + operand);
     case kClear: return static_cast<T>(old_value & static_cast<T>(~operand));
