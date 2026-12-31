@@ -41,6 +41,7 @@ int main() {
   expect_decode(0xf8a310a4u, Kind::kAtomicRmw, 8, 3, 4, 5, true, false, "LDCLRA X");
   expect_decode(0xf8662107u, Kind::kAtomicRmw, 8, 6, 7, 8, false, true, "LDEORL X");
   expect_decode(0xf8e9816au, Kind::kAtomicRmw, 8, 9, 10, 11, true, true, "SWPAL X");
+  expect_decode(0xf8a0005fu, Kind::kAtomicRmw, 8, 0, 31, 2, false, false, "LDADDA XZR destination has no acquire");
 
   Decoded rmw{};
   expect(idroid::lse::decode(0xf8200041u, &rmw) && rmw.rmw_op == RmwOp::kAdd, "LDADD op");
@@ -52,6 +53,7 @@ int main() {
   expect_decode(0x48a37ca4u, Kind::kCompareSwap, 2, 3, 4, 5, false, false, "CASH");
   expect_decode(0x88a67d07u, Kind::kCompareSwap, 4, 6, 7, 8, false, false, "CAS W");
   expect_decode(0xc8e9fd6au, Kind::kCompareSwap, 8, 9, 10, 11, true, true, "CASAL X");
+  expect_decode(0xc8ff7c41u, Kind::kCompareSwap, 8, 31, 1, 2, false, false, "CASA XZR compare has no acquire");
   expect_decode(0x08207c82u, Kind::kCompareSwapPair, 4, 0, 2, 4, false, false, "CASP W pair");
   expect_decode(0x4864fd06u, Kind::kCompareSwapPair, 8, 4, 6, 8, true, true, "CASPAL X pair");
   expect_decode(0x0828fd8au, Kind::kCompareSwapPair, 4, 8, 10, 12, false, true, "CASPL W pair");
