@@ -44,8 +44,8 @@ int main() {
     mcontext_t m{};
     reset(m);
     m.pc = 0x1000;
-    run(m, 0x1eee1000u);  // fmov h0, #1.0
-    assert(get_h(m, 0) == 0x3c00u);
+    run(m, 0x1eee1001u);  // exact logged instruction: fmov h1, #1.0
+    assert(get_h(m, 1) == 0x3c00u);
     assert(m.pc == 0x1004u);
   }
   {
