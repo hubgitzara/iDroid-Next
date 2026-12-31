@@ -50,38 +50,38 @@ for name in (
 replace_once(
     "iDroid/CMakeLists.txt",
     'set_source_files_properties(kernel/avc.cpp PROPERTIES COMPILE_OPTIONS "-ffixed-x18;-mno-outline-atomics")',
-    ```set_source_files_properties(kernel/avc.cpp PROPERTIES COMPILE_OPTIONS "-ffixed-x18;-mno-outline-atomics")
+    """set_source_files_properties(kernel/avc.cpp PROPERTIES COMPILE_OPTIONS "-ffixed-x18;-mno-outline-atomics")
 # Keep the SIGILL path and generated-stub manager on the Armv8.0 baseline.
-set_source_files_properties(kernel/isa_compat.cpp kernel/loader.cpp kernel/old_cpu.cpp kernel/stubs.cpp kernel/lse.cpp PROPERTIES COMPILE_OPTIONS "-march=armv8-a;-mno-outline-atomics")```
+set_source_files_properties(kernel/isa_compat.cpp kernel/loader.cpp kernel/old_cpu.cpp kernel/stubs.cpp kernel/lse.cpp PROPERTIES COMPILE_OPTIONS "-march=armv8-a;-mno-outline-atomics")"""
 )
 replace_once(
     "iDroid/CMakeLists.txt",
-    "  kernel/isa_compat.cpp\\n",
-    "  kernel/isa_compat.cpp\\n  kernel/old_cpu.cpp\\n  kernel/stubs.cpp\\n  kernel/lse.cpp\\n"
+    "  kernel/isa_compat.cpp\n",
+    "  kernel/isa_compat.cpp\n  kernel/old_cpu.cpp\n  kernel/stubs.cpp\n  kernel/lse.cpp\n"
 )
 replace_once(
     "iDroid/kernel/loader.cpp",
-    '#include "pacga.h"\\n',
-    '#include "pacga.h"\\n#include "old_cpu.h"\\n'
+    '#include "pacga.h"\n',
+    '#include "pacga.h"\n#include "old_cpu.h"\n'
 )
 replace_once(
     "iDroid/kernel/loader.cpp",
-    "}  // namespace\\n\\nnamespace {\\nstruct KnownFile",
-    "}  // namespace\\n\\n#include " + '"old_cpu_loader.inc"' + "\\n\\nnamespace {\\nstruct KnownFile"
+    "}  // namespace\n\nnamespace {\nstruct KnownFile",
+    "}  // namespace\n\n#include " + '"old_cpu_loader.inc"' + "\n\nnamespace {\nstruct KnownFile"
 )
 replace_once(
     "iDroid/kernel/loader.cpp",
-    "  reserve_pacga_regions();\\n  if (g_cache.dynamic_offset && g_cache.dynamic_size) {",
-    "  reserve_pacga_regions();\\n  reserve_stub_regions();\\n  if (g_cache.dynamic_offset && g_cache.dynamic_size) {"
+    "  reserve_pacga_regions();\n  if (g_cache.dynamic_offset && g_cache.dynamic_size) {",
+    "  reserve_pacga_regions();\n  reserve_stub_regions();\n  if (g_cache.dynamic_offset && g_cache.dynamic_size) {"
 )
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
-    '#include "pacga.h"\\n',
-    '#include "pacga.h"\\n#include "old_cpu.h"\\n'
+    '#include "pacga.h"\n',
+    '#include "pacga.h"\n#include "old_cpu.h"\n'
 )
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
-    "  if (pacga_stubs() && loader::is_pacga_branch(m.pc, insn)) return true;\\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3) return false;",
+    "  if (pacga_stubs() && loader::is_pacga_branch(m.pc, insn)) return true;\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3) return false;",
     """  if (pacga_stubs() && loader::is_pacga_branch(m.pc, insn)) return true;
   if (old_cpu::needed()) {
     Hold hold(g_ranges_lock);
@@ -91,7 +91,7 @@ replace_once(
 )
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
-    "void reset_after_fork() { new (&g_ranges_lock) Lock(); }  // (the lock may be another thread's, not here)\\n\\nvoid forget_all() {\\n  reset_after_fork();\\n  g_ranges.count = 0;\\n}",
+    "void reset_after_fork() { new (&g_ranges_lock) Lock(); }  // (the lock may be another thread's, not here)\n\nvoid forget_all() {\n  reset_after_fork();\n  g_ranges.count = 0;\n}",
     """void reset_after_fork() {
   new (&g_ranges_lock) Lock();
   loader::reset_code_lock();
