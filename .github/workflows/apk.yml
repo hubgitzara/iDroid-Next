@@ -78,6 +78,14 @@ jobs:
           LLVM_CONFIG="$(command -v llvm-config-20 || echo /usr/lib/llvm-20/bin/llvm-config)"
           test -x "$LLVM_CONFIG"
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
+      - name: Run scalar FP16 regression tests
+        run: |
+          c++ -std=c++20 -Wall -Wextra \
+            -I .github/fp16/test_include \
+            -I .github/fp16 \
+            .github/fp16/fp16.cpp .github/fp16/test.cpp \
+            -o /tmp/idroid-fp16-tests
+          /tmp/idroid-fp16-tests
       - name: Verify LSE and scalar FP16 compatibility before packaging
         run: |
           # Keep the original iDroid loader and SpringBoard; require the LSE-only SIGILL stub path.
