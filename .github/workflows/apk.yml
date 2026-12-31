@@ -20,9 +20,9 @@ jobs:
         run: |
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$SDKMANAGER" --licenses >/dev/null
-          yes | "$SDKMANAGER" "platforms;android-37" "ndk;$NDK_VERSION" >/dev/null
+          yes | "$SDKMANAGER" "platforms;android-37.0" "ndk;$NDK_VERSION" >/dev/null
           test -d "$ANDROID_HOME/ndk/$NDK_VERSION"
-          test -f "$ANDROID_HOME/platforms/android-37/android.jar"
+          test -f "$ANDROID_HOME/platforms/android-37.0/android.jar"
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
           sudo apt-get update -q
           sudo apt-get install -y -q ninja-build zip
