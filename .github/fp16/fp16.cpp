@@ -47,7 +47,7 @@ void put_h(fpsimd_context& fp, unsigned r, uint16_t v) {
   memcpy(&fp.vregs[r & 31], q, sizeof q);
 }
 uint64_t read_x(const mcontext_t& m, unsigned r) {
-  return r == 31 ? 0 : m.regs[r & 30u ? r : r];
+  return r == 31 ? 0 : m.regs[r];
 }
 void write_x(mcontext_t& m, unsigned r, uint64_t v, bool is64) {
   if (r == 31) return;
