@@ -47,6 +47,11 @@ int main() {
   expect(idroid::lse::decode(0xf8200041u, &rmw) && rmw.rmw_op == RmwOp::kAdd, "LDADD op");
   expect(idroid::lse::decode(0xf8a310a4u, &rmw) && rmw.rmw_op == RmwOp::kClear, "LDCLR op");
   expect(idroid::lse::decode(0xf8662107u, &rmw) && rmw.rmw_op == RmwOp::kXor, "LDEOR op");
+  expect(idroid::lse::decode(0xf8203041u, &rmw) && rmw.rmw_op == RmwOp::kSet, "LDSET op");
+  expect(idroid::lse::decode(0xf8204041u, &rmw) && rmw.rmw_op == RmwOp::kSignedMax, "LDSMAX op");
+  expect(idroid::lse::decode(0xf8205041u, &rmw) && rmw.rmw_op == RmwOp::kSignedMin, "LDSMIN op");
+  expect(idroid::lse::decode(0xf8206041u, &rmw) && rmw.rmw_op == RmwOp::kUnsignedMax, "LDUMAX op");
+  expect(idroid::lse::decode(0xf8207041u, &rmw) && rmw.rmw_op == RmwOp::kUnsignedMin, "LDUMIN op");
   expect(idroid::lse::decode(0xf8e9816au, &rmw) && rmw.atomic_op == AtomicOp::kSwap, "SWP op");
 
   expect_decode(0x08a07c41u, Kind::kCompareSwap, 1, 0, 1, 2, false, false, "CASB");
