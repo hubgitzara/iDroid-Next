@@ -11,6 +11,8 @@ decoder = (root / "fp16.cpp").read_text()
 # Exact SIGILL words from the latest and previous iDroid diagnostic archives.
 observed = {
     "0x2ef8f800": "SpringBoard FNEG 4H",
+    "0x1ee11001": "audiomxd scalar FMOV #3.0",
+    "0x1eee1001": "backboardd scalar FMOV #1.0",
     "0x0e402500": "widget FCMEQ 4H",
     "0x0e402420": "iconservicesagent FCMEQ 4H",
     "0x0e412400": "iconservicesagent FCMEQ 4H",
@@ -31,6 +33,7 @@ for opcode in ("0x6ef8f800", "0x4e402500", "0x6eca2580"):
 # Test source coverage is not enough: verify that the decoder itself retains the
 # exact instruction families, including Q=0/Q=1 and variable register fields.
 decoder_patterns = (
+    ("0xffe01fe0u", "0x1ee01000u", "scalar FP16 FMOV immediate"),
     ("0xbffffc00u", "0x2ef8f800u", "AdvSIMD FNEG FP16"),
     ("0xbfe0fc00u", "0x0e402400u", "AdvSIMD FCMEQ FP16"),
     ("0xbfe0fc00u", "0x2ec02400u", "AdvSIMD FCMGT FP16"),
