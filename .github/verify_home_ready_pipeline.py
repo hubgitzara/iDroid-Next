@@ -30,7 +30,12 @@ require(daemon, '"/private/var/idroid/home-ready"', "guest marker path")
 require(daemon, '"com.apple.springboard.finishedstartup"', "SpringBoard finished-startup notification")
 require(daemon, "notify_register_dispatch", "notification observer registration")
 require(daemon, 'rename(part, kHomeReady)', "atomic publish of ready marker")
-require(daemon, 'watchHome();', "daemon registers observer at process startup")
+require(daemon, "uint32_t status = notify_register_dispatch", "notification registration status is captured")
+require(daemon, "if (status != 0)", "notification registration failures are logged")
+main = daemon[daemon.index("int main("):]
+require(main, "watchHome();  // subscribe before other daemon setup", "SpringBoard observer is registered first")
+if main.index("watchHome();") > main.index("watchControls();") or main.index("watchHome();") > main.index("watchOrientationLock();"):
+    raise SystemExit("HomeReady pipeline audit failed: SpringBoard observer is not registered first")
 
 # 2) Android watches the same guest path, checks after installing the observer,
 #    and forwards readiness to PanelView from the activity.
