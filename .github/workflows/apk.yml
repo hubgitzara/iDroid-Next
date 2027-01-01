@@ -134,6 +134,8 @@ jobs:
           test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
       - name: Apply iDroid-Next source adjustments
         run: python3 .github/idroid-next-patch.py
+      - name: Audit SpringBoard HomeReady signal end to end
+        run: python3 .github/verify_home_ready_pipeline.py
       - name: Install GPU build dependencies
         run: |
           sudo apt-get update -q
