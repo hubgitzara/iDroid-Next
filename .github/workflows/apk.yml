@@ -48,6 +48,7 @@ jobs:
         run: |
           scripts/gpu-sources.sh reims-vgpu
           JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
+          mkdir -p ../gpu-bundle
           tar -cf ../gpu-bundle/gpu-bundle.tar -C build/gpu \
             bundle/reims-graphics.bundle \
             bundle-watch/reims-graphics.bundle \
