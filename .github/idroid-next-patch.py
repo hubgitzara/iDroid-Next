@@ -133,7 +133,7 @@ for name in ("fp16.h", "fp16.cpp"):
 replace_once(
     "iDroid/app/src/dev/idroid/panel/Setup.java",
     'CPU_EMULATED = {"atomics", "lrcpc", "jscvt", "paca", "pacg", "sha3"};',
-    'CPU_EMULATED = {"atomics", "fphp", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
+    'CPU_EMULATED = {"atomics", "fphp", "asimdhp", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
 )
 replace_once(
     "iDroid/CMakeLists.txt",
@@ -163,7 +163,7 @@ replace_once(
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
     '  g_sha3 = !(hwcap & HWCAP_SHA3);\n',
-    '  g_sha3 = !(hwcap & HWCAP_SHA3);\n  g_fp16 = !(hwcap & HWCAP_FPHP);\n'
+    '  g_sha3 = !(hwcap & HWCAP_SHA3);\n  g_fp16 = !(hwcap & HWCAP_FPHP) || !(hwcap & HWCAP_ASIMDHP);\n'
 )
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
