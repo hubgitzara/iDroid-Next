@@ -287,7 +287,6 @@ bool emulate(mcontext_t& m, uint32_t insn) {
   // Scalar one-source operations: FMOV, FABS, FNEG, FSQRT and FRINT.
   if ((insn & 0xffe07c00u) == 0x1ee04000u) {
     const uint16_t raw = get_h(*fp, rn);
-    const double a = half_to_double(raw, fpcr);
     const unsigned op = (insn >> 15) & 0x3fu;
     const double a = op <= 2 ? 0.0 : half_to_double(raw, fpcr, &flags);
     uint16_t result;
