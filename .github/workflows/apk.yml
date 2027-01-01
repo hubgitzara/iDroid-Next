@@ -209,7 +209,7 @@ jobs:
           scripts/build-apk.sh | tee build/apk.log
           test -s build/apk/idroid.apk
           unzip -Z1 build/apk/idroid.apk > build/apk-contents.txt
-          grep -Fxq 'assets/daemons/idroid-installd' build/apk-contents.txt || \\
+          grep -Fxq 'assets/daemons/idroid-installd' build/apk-contents.txt || \
             { echo "::error::APK is missing the daemon that publishes SpringBoard HomeReady"; exit 1; }
           for lib in libgpuhost.so libreims_vgpu.so libreims_vgpu_compile.so \
                      libidroid_vulkan.so libvulkan_freedreno.so; do
