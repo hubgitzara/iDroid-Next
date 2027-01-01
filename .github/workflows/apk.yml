@@ -77,8 +77,7 @@ jobs:
         working-directory: iDroid
         run: |
           mkdir -p build/guest-installer
-          xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=27.0 -O1 -g -Wall -fobjc-arc \\
-            -framework Foundation guest/installer/idroid-installd.m -o build/guest-installer/idroid-installd
+          xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=27.0 -O1 -g -Wall -fobjc-arc -framework Foundation guest/installer/idroid-installd.m -o build/guest-installer/idroid-installd
           codesign -f -s - --entitlements guest/installer/entitlements.plist build/guest-installer/idroid-installd
           codesign --verify --strict build/guest-installer/idroid-installd
           test -s build/guest-installer/idroid-installd
