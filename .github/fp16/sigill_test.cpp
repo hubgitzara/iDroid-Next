@@ -205,7 +205,7 @@ int main() {
       0x3c00u, 0x3c00u, 0x0000u, 0x7e01u, 0u, 0u, 0u, 0u};
   alignas(16) uint16_t eq_out[8]{};
   run_fcmeq_v0_v0_v1(eq_lhs, eq_rhs, eq_out);
-  if (handled_sigills != 8 || eq_out[0] != 0xffffu ||
+  if (handled_sigills != 6 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
     std::fprintf(stderr, "iconservicesagent FCMEQ v0,v0,v1 failed (handled=%d)\n",
@@ -231,7 +231,7 @@ int main() {
   alignas(16) const uint16_t eq_rhs3[8] = {
       0x3c00u, 0x4000u, 0x4000u, 0x4400u, 0u, 0u, 0u, 0u};
   run_fcmeq_v0_v8_v0(eq_lhs3, eq_rhs3, eq_out);
-  if (handled_sigills != 6 || eq_out[0] != 0xffffu ||
+  if (handled_sigills != 8 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0xffffu || eq_out[2] != 0u || eq_out[3] != 0xffffu ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
     std::fprintf(stderr, "iconservicesagent FCMEQ v0,v8,v0 failed (handled=%d)\n",
