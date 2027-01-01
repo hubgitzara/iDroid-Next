@@ -121,6 +121,70 @@ int main() {
     assert(get_h(m, 15) == 0x8000u);
   }
 
+  // FRINTX raises IXC when it rounds; FRINTI leaves IXC clear.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 1, 0x3e00u);  // 1.5
+    run(m, 0x1ee74020u);  // frintx h0, h1
+    assert(get_h(m, 0) == 0x4000u);
+    assert((fp(m).fpsr & (1u << 4)) != 0);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 1, 0x3e00u);  // 1.5
+    run(m, 0x1ee7c020u);  // frinti h0, h1
+    assert(get_h(m, 0) == 0x4000u);
+    assert((fp(m).fpsr & (1u << 4)) == 0);
+  }
+
+  // FZ16 flushes input subnormals to zero and records IDC.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 1, 0x0001u);
+    fp(m).fpcr = 1u << 19;
+    run(m, 0x1ee12820u);  // fadd h0, h1, h1
+    assert(get_h(m, 0) == 0x0000u);
+    assert((fp(m).fpsr & (1u << 7)) != 0);
+  }
+
+  // Signaling NaNs and invalid arithmetic raise IOC.
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 1, 0x7c01u);  // signaling NaN
+    put_h(m, 2, 0x3c00u);  // 1.0
+    run(m, 0x1ee22820u);  // fadd h0, h1, h2
+    assert((fp(m).fpsr & 1u) != 0);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    put_h(m, 1, 0x0000u);  // +0
+    put_h(m, 2, 0x7c00u);  // +infinity
+    run(m, 0x1ee20820u);  // fmul h0, h1, h2
+    assert((fp(m).fpsr & 1u) != 0);
+  }
+
+  // Missing context and unsupported opcodes must not advance PC or mutate state.
+  {
+    mcontext_t m{};
+    m.pc = 0x2000u;
+    assert(!idroid::fp16::emulate(m, 0x1eee1001u));
+    assert(m.pc == 0x2000u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x3000u;
+    put_h(m, 3, 0x3555u);
+    assert(!idroid::fp16::emulate(m, 0xffffffffu));
+    assert(m.pc == 0x3000u);
+    assert(get_h(m, 3) == 0x3555u);
+  }
+
   std::cout << "scalar FP16 regression tests passed\n";
   return 0;
 }

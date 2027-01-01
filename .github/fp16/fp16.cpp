@@ -16,6 +16,7 @@ constexpr uint32_t kFpsrDzc = 1u << 1;
 constexpr uint32_t kFpsrOfc = 1u << 2;
 constexpr uint32_t kFpsrUfc = 1u << 3;
 constexpr uint32_t kFpsrIxc = 1u << 4;
+constexpr uint32_t kFpsrIdc = 1u << 7;
 constexpr uint32_t kFpcrDn = 1u << 25;
 constexpr uint32_t kFpcrFz16 = 1u << 19;
 
@@ -60,17 +61,27 @@ uint16_t default_nan(uint32_t fpcr) {
 bool is_nan_h(uint16_t h) { return (h & 0x7c00u) == 0x7c00u && (h & 0x03ffu); }
 bool is_snan_h(uint16_t h) { return is_nan_h(h) && !(h & 0x0200u); }
 
-double half_to_double(uint16_t h, uint32_t fpcr) {
+double half_to_double(uint16_t h, uint32_t fpcr, uint32_t* flags = nullptr) {
   const bool neg = (h & 0x8000u) != 0;
   const unsigned e = (h >> 10) & 31u;
   const unsigned f = h & 1023u;
   double v;
   if (e == 31) {
-    if (f) v = std::numeric_limits<double>::quiet_NaN();
-    else v = std::numeric_limits<double>::infinity();
+    if (f) {
+      if (flags && is_snan_h(h)) *flags |= kFpsrIoc;
+      v = std::numeric_limits<double>::quiet_NaN();
+    } else {
+      v = std::numeric_limits<double>::infinity();
+    }
   } else if (e == 0) {
-    if (!f || (fpcr & kFpcrFz16)) v = 0.0;
-    else v = std::ldexp(static_cast<double>(f), -24);
+    if (!f) {
+      v = 0.0;
+    } else if (fpcr & kFpcrFz16) {
+      v = 0.0;
+      if (flags) *flags |= kFpsrIdc;
+    } else {
+      v = std::ldexp(static_cast<double>(f), -24);
+    }
   } else {
     v = std::ldexp(static_cast<double>(1024u + f), static_cast<int>(e) - 25);
   }
@@ -180,7 +191,7 @@ uint64_t compare_h(uint16_t ah, uint16_t bh, bool signal, uint32_t fpcr, uint32_
   if (is_snan_h(ah) || is_snan_h(bh) || (signal && (is_nan_h(ah) || is_nan_h(bh))))
     flags |= kFpsrIoc;
   if (is_nan_h(ah) || is_nan_h(bh)) return 3;  // unordered
-  const double a = half_to_double(ah, fpcr), b = half_to_double(bh, fpcr);
+  const double a = half_to_double(ah, fpcr, &flags), b = half_to_double(bh, fpcr, &flags);
   if (a == b) return 6;  // equal
   return a < b ? 8 : 2;  // less / greater
 }
@@ -191,10 +202,10 @@ double minmax_h(uint16_t ah, uint16_t bh, bool maximum, bool number,
   if (is_snan_h(ah) || is_snan_h(bh)) flags |= kFpsrIoc;
   if ((!number && (a_nan || b_nan)) || (a_nan && b_nan))
     return std::numeric_limits<double>::quiet_NaN();
-  if (a_nan) return half_to_double(bh, fpcr);
-  if (b_nan) return half_to_double(ah, fpcr);
+  if (a_nan) return half_to_double(bh, fpcr, &flags);
+  if (b_nan) return half_to_double(ah, fpcr, &flags);
 
-  const double a = half_to_double(ah, fpcr), b = half_to_double(bh, fpcr);
+  const double a = half_to_double(ah, fpcr, &flags), b = half_to_double(bh, fpcr, &flags);
   if (a == 0.0 && b == 0.0) {
     const bool negative = maximum ? (std::signbit(a) && std::signbit(b))
                                   : (std::signbit(a) || std::signbit(b));
@@ -278,6 +289,7 @@ bool emulate(mcontext_t& m, uint32_t insn) {
     const uint16_t raw = get_h(*fp, rn);
     const double a = half_to_double(raw, fpcr);
     const unsigned op = (insn >> 15) & 0x3fu;
+    const double a = op <= 2 ? 0.0 : half_to_double(raw, fpcr, &flags);
     uint16_t result;
     switch (op) {
       case 0: result = raw; break;
@@ -291,7 +303,8 @@ bool emulate(mcontext_t& m, uint32_t insn) {
                        : (op == 9 ? 1u : op == 10 ? 2u : op == 11 ? 3u : 0u);
         double rounded = (op == 12) ? std::copysign(std::floor(std::fabs(a) + 0.5), a)
                                     : round_integral(a, mode);
-        if ((op == 14 || op == 15) && rounded != a) flags |= kFpsrIxc;
+        // FRINTX (op 14) signals inexact; FRINTI (op 15) does not.
+        if (op == 14 && rounded != a) flags |= kFpsrIxc;
         result = double_to_half(rounded, fpcr, flags); break;
       }
       default: return false;
@@ -304,14 +317,17 @@ bool emulate(mcontext_t& m, uint32_t insn) {
 
   // Scalar two-source operations.
   if ((insn & 0xffe00c00u) == 0x1ee00800u) {
-    const double a = half_to_double(get_h(*fp, rn), fpcr);
-    const double b = half_to_double(get_h(*fp, rm), fpcr);
+    const uint16_t raw_a = get_h(*fp, rn), raw_b = get_h(*fp, rm);
+    const bool input_nan = is_nan_h(raw_a) || is_nan_h(raw_b);
+    if (is_snan_h(raw_a) || is_snan_h(raw_b)) flags |= kFpsrIoc;
+    const double a = half_to_double(raw_a, fpcr, &flags);
+    const double b = half_to_double(raw_b, fpcr, &flags);
     const unsigned op = (insn >> 12) & 15u;
     double result;
     switch (op) {
       case 0: result = a * b; break;
       case 1:
-        if (b == 0.0 && a != 0.0 && !std::isnan(a)) flags |= kFpsrDzc;
+        if (b == 0.0 && a != 0.0 && std::isfinite(a)) flags |= kFpsrDzc;
         if (a == 0.0 && b == 0.0) flags |= kFpsrIoc;
         result = a / b; break;
       case 2: result = a + b; break;
@@ -323,6 +339,7 @@ bool emulate(mcontext_t& m, uint32_t insn) {
       case 8: result = -(a * b); break;
       default: return false;
     }
+    if (std::isnan(result) && !input_nan) flags |= kFpsrIoc;
     put_h(*fp, rd, double_to_half(result, fpcr, flags));
     fp->fpsr |= flags;
     m.pc += 4;
@@ -339,13 +356,18 @@ bool emulate(mcontext_t& m, uint32_t insn) {
   // FMADD/FMSUB/FNMADD/FNMSUB Hd, Hn, Hm, Ha
   if ((insn & 0xffc00000u) == 0x1fc00000u) {
     const unsigned ra = (insn >> 10) & 31u;
+    const uint16_t raw_n = get_h(*fp, rn), raw_m = get_h(*fp, rm), raw_a = get_h(*fp, ra);
+    const bool input_nan = is_nan_h(raw_n) || is_nan_h(raw_m) || is_nan_h(raw_a);
+    if (is_snan_h(raw_n) || is_snan_h(raw_m) || is_snan_h(raw_a)) flags |= kFpsrIoc;
     const bool o1 = (insn >> 21) & 1u, o0 = (insn >> 15) & 1u;
-    double x = half_to_double(get_h(*fp, rn), fpcr);
-    const double y = half_to_double(get_h(*fp, rm), fpcr);
-    double addend = half_to_double(get_h(*fp, ra), fpcr);
+    double x = half_to_double(raw_n, fpcr, &flags);
+    const double y = half_to_double(raw_m, fpcr, &flags);
+    double addend = half_to_double(raw_a, fpcr, &flags);
     if (o0) addend = -addend;
     if (o1) x = -x;
-    put_h(*fp, rd, double_to_half(std::fma(x, y, addend), fpcr, flags));
+    const double result = std::fma(x, y, addend);
+    if (std::isnan(result) && !input_nan) flags |= kFpsrIoc;
+    put_h(*fp, rd, double_to_half(result, fpcr, flags));
     fp->fpsr |= flags;
     m.pc += 4;
     return true;
@@ -358,7 +380,7 @@ bool emulate(mcontext_t& m, uint32_t insn) {
     const uint16_t h = get_h(*fp, rn);
     if (opc <= 1) {
       const uint32_t mode = rmode;
-      const uint64_t value = to_integer(half_to_double(h, fpcr), (opc & 1u) != 0, is64, mode, flags);
+      const uint64_t value = to_integer(half_to_double(h, fpcr, &flags), (opc & 1u) != 0, is64, mode, flags);
       write_x(m, rd, value, is64);
       fp->fpsr |= flags;
       m.pc += 4;
@@ -377,7 +399,7 @@ bool emulate(mcontext_t& m, uint32_t insn) {
           return true;
         }
         case 4: case 5: {
-          const uint64_t value = to_integer(half_to_double(h, fpcr), (opc & 1u) != 0, is64, 4u, flags);
+          const uint64_t value = to_integer(half_to_double(h, fpcr, &flags), (opc & 1u) != 0, is64, 4u, flags);
           write_x(m, rd, value, is64);
           fp->fpsr |= flags;
           m.pc += 4;
@@ -414,7 +436,7 @@ bool emulate(mcontext_t& m, uint32_t insn) {
       return true;
     }
     if (rmode == 3 && (opc == 0 || opc == 1)) {
-      const double scaled = std::ldexp(half_to_double(get_h(*fp, rn), fpcr), fbits);
+      const double scaled = std::ldexp(half_to_double(get_h(*fp, rn), fpcr, &flags), fbits);
       const uint64_t value = to_integer(scaled, opc == 1, is64, 3u, flags);
       write_x(m, rd, value, is64);
       fp->fpsr |= flags;
