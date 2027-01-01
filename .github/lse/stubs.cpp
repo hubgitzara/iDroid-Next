@@ -58,8 +58,11 @@ uint64_t Sites::place(uint64_t site, uint32_t insn, bool cache) {
   for (int i = 0; i < regions(); ++i) {
     Region& r = regions_[i];
     if (r.cache != cache) continue;
-    const uint64_t used = r.used.load(std::memory_order_relaxed), at = r.lo + used;
-    if (r.hi - at < kStubBytes || !pacga::encode_b(site, at, &there)) continue;
+    const uint64_t used = r.used.load(std::memory_order_relaxed);
+    const uint64_t capacity = r.hi > r.lo ? r.hi - r.lo : 0;
+    if (used > capacity || capacity - used < kStubBytes) continue;
+    const uint64_t at = r.lo + used;
+    if (!pacga::encode_b(site, at, &there)) continue;
     const size_t size = emit(stub, at, site, insn);
     if (!size) continue;
     if (!hooks_.write(at, stub, size, cache)) return 0;
@@ -70,7 +73,10 @@ uint64_t Sites::place(uint64_t site, uint32_t insn, bool cache) {
 }
 
 uint64_t Sites::enter(uint64_t site, uint32_t insn, bool rewrite, bool cache) {
-  if (*reinterpret_cast<const uint32_t*>(site) != insn) return site;
+  // The instruction may have changed after the SIGILL was raised. Returning
+  // site would report success while leaving PC unchanged, causing the same SIGILL
+  // to repeat forever. Let the caller treat this trap as unhandled instead.
+  if (*reinterpret_cast<const uint32_t*>(site) != insn) return 0;
   Kept& known_site = slot(site);
   const bool again = known_site.site && known_site.insn == insn;
   if (again && !rewrite) return known_site.stub;

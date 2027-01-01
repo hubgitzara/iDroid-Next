@@ -34,7 +34,7 @@ jobs:
           retention-days: 1
 
   build:
-    needs: gpu-bundle
+    needs: [gpu-bundle, fp16-arm64-emulation, lse-stub-regression]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -170,6 +170,21 @@ jobs:
             -o /tmp/idroid-fp16-aarch64-tests
           qemu-aarch64 -cpu cortex-a53 -L /usr/aarch64-linux-gnu \
             /tmp/idroid-fp16-aarch64-tests
+
+  lse-stub-regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Build and run LSE stub regression tests
+        run: |
+          c++ -std=c++20 -Wall -Wextra -Werror \\
+            -I iDroid/kernel -I .github/lse \\
+            .github/lse/lse.cpp .github/lse/stubs.cpp .github/lse/test.cpp \\
+            -o /tmp/idroid-lse-tests
+          /tmp/idroid-lse-tests
 
   android-emulator-smoke:
     needs: build

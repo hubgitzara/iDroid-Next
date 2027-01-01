@@ -152,11 +152,10 @@ void emit_casp(Code& c, uint32_t insn) {
   c(rrr(kEor, x, t, lo, rs));
   c(rrr(kEor, x, t2, hi, rs + 1));
   c(rrr(kOrr, x, t, t, t2));
-  c(cbnz(x, t, 4));
+  // On mismatch, skip the store entirely. Writing the loaded pair back is not
+  // equivalent to a failed CASP: it is still a write and can race with other threads.
+  c(cbnz(x, t, 3));
   c(stxp(x, release, t, rt, rt + 1, at));
-  c(cbnz(0, t, loop - c.n));
-  c(b(3));
-  c(stxp(x, release, t, lo, hi, at));
   c(cbnz(0, t, loop - c.n));
   c(mov(rs, lo));
   if (rs + 1 != kZr) c(mov(rs + 1, hi));
