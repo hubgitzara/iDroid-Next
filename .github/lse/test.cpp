@@ -75,7 +75,7 @@ int main() {
     for (size_t i = 0; i < count; ++i) {
       if ((words[i] & 0x3f7f0000u) == 0x087f0000u && ldxp_index == count)
         ldxp_index = i;
-      if ((words[i] & 0x3f200000u) == 0x08200000u) ++stxp_count;
+      if ((words[i] & 0x3fe00000u) == 0x08200000u) ++stxp_count;
     }
     assert(ldxp_index < count);
     for (size_t i = ldxp_index + 1; i < count; ++i) {
@@ -88,7 +88,7 @@ int main() {
     assert(branch_target_word_offset(words[mismatch_index]) == 3);
     assert(stxp_count == 1);
     assert(mismatch_index + 3 < count);
-    assert((words[mismatch_index + 1] & 0x3f200000u) == 0x08200000u);
+    assert((words[mismatch_index + 1] & 0x3fe00000u) == 0x08200000u);
     assert((words[mismatch_index + 2] & 0x7f000000u) == 0x35000000u);
     // The mismatch branch lands on MOV X4, Xold (ORR X4, XZR, Xold).
     const uint32_t move = words[mismatch_index + 3];
