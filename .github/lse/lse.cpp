@@ -34,7 +34,6 @@ uint32_t stxp(uint32_t x, bool release, uint32_t s, uint32_t t, uint32_t t2, uin
 uint32_t cbnz(uint32_t x, uint32_t t, int words) {
   return 0x35000000u | x << 31 | (static_cast<uint32_t>(words) & 0x7ffffu) << 5 | t;
 }
-uint32_t b(int words) { return 0x14000000u | (static_cast<uint32_t>(words) & 0x03ffffffu); }
 
 struct Scratch {
   uint32_t taken;

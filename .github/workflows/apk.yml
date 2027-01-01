@@ -180,9 +180,9 @@ jobs:
           submodules: recursive
       - name: Build and run LSE stub regression tests
         run: |
-          c++ -std=c++20 -Wall -Wextra -Werror \\
-            -I iDroid/kernel -I .github/lse \\
-            .github/lse/lse.cpp .github/lse/stubs.cpp .github/lse/test.cpp \\
+          c++ -std=c++20 -Wall -Wextra -Werror \
+            -I iDroid/kernel -I .github/lse \
+            .github/lse/lse.cpp .github/lse/stubs.cpp .github/lse/test.cpp \
             -o /tmp/idroid-lse-tests
           /tmp/idroid-lse-tests
 
