@@ -58,9 +58,9 @@ __attribute__((noinline)) void run_fneg4(const uint16_t* source, uint16_t* resul
 
 __attribute__((noinline)) void run_fneg8(const uint16_t* source, uint16_t* result) {
   asm volatile(
-      "ldr q0, [%0]\\n"
-      ".inst 0x6ef8f800\\n"  // fneg v0.8h, v0.8h
-      "str q0, [%1]\\n"
+      "ldr q0, [%0]\n"
+      ".inst 0x6ef8f800\n"  // fneg v0.8h, v0.8h
+      "str q0, [%1]\n"
       :
       : "r"(source), "r"(result)
       : "v0", "memory");
@@ -69,10 +69,10 @@ __attribute__((noinline)) void run_fneg8(const uint16_t* source, uint16_t* resul
 __attribute__((noinline)) void run_fcmeq8(
     const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
   asm volatile(
-      "ldr q8, [%0]\\n"
-      "ldr q0, [%1]\\n"
-      ".inst 0x4e402500\\n"  // fcmeq v0.8h, v8.8h, v0.8h
-      "str q0, [%2]\\n"
+      "ldr q8, [%0]\n"
+      "ldr q0, [%1]\n"
+      ".inst 0x4e402500\n"  // fcmeq v0.8h, v8.8h, v0.8h
+      "str q0, [%2]\n"
       :
       : "r"(lhs), "r"(rhs), "r"(result)
       : "v0", "v8", "memory");
@@ -160,7 +160,7 @@ int main() {
       fneg_out[1] != 0x3c00u || fneg_out[2] != 0x8000u ||
       fneg_out[3] != 0xfc00u || fneg_out[4] != 0u ||
       fneg_out[5] != 0u || fneg_out[6] != 0u || fneg_out[7] != 0u) {
-    std::fprintf(stderr, "SpringBoard FNEG SIGILL emulation failed (handled=%d)\\n",
+    std::fprintf(stderr, "SpringBoard FNEG SIGILL emulation failed (handled=%d)\n",
                  static_cast<int>(handled_sigills));
     return 4;
   }
@@ -174,7 +174,7 @@ int main() {
   if (handled_sigills != 4 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
-    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v0,v1 failed (handled=%d)\\n",
+    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v0,v1 failed (handled=%d)\n",
                  static_cast<int>(handled_sigills));
     return 5;
   }
@@ -187,7 +187,7 @@ int main() {
   if (handled_sigills != 5 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
-    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v1,v0 failed (handled=%d)\\n",
+    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v1,v0 failed (handled=%d)\n",
                  static_cast<int>(handled_sigills));
     return 6;
   }
@@ -200,7 +200,7 @@ int main() {
   if (handled_sigills != 6 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0xffffu || eq_out[2] != 0u || eq_out[3] != 0xffffu ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
-    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v8,v0 failed (handled=%d)\\n",
+    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v8,v0 failed (handled=%d)\n",
                  static_cast<int>(handled_sigills));
     return 7;
   }
@@ -211,7 +211,7 @@ int main() {
   run_fneg8(fneg8_in, fneg8_out);
   for (unsigned i = 0; i < 8; ++i) {
     if (fneg8_out[i] != (fneg8_in[i] ^ 0x8000u)) {
-      std::fprintf(stderr, "8H FNEG SIGILL emulation failed (handled=%d)\\n",
+      std::fprintf(stderr, "8H FNEG SIGILL emulation failed (handled=%d)\n",
                    static_cast<int>(handled_sigills));
       return 8;
     }
@@ -229,7 +229,7 @@ int main() {
   if (handled_sigills != 8) return 10;
   for (unsigned i = 0; i < 8; ++i) {
     if (eq_out8[i] != eq_expected8[i]) {
-      std::fprintf(stderr, "8H FCMEQ SIGILL emulation failed (handled=%d)\\n",
+      std::fprintf(stderr, "8H FCMEQ SIGILL emulation failed (handled=%d)\n",
                    static_cast<int>(handled_sigills));
       return 11;
     }
