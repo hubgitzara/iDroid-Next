@@ -60,8 +60,38 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  guest-installer:
+    # This daemon is the sole producer of /private/var/idroid/home-ready.
+    # Build it with Apple's iOS SDK; Ubuntu cannot produce its arm64e Mach-O.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Verify pinned iDroid source
+        run: |
+          test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
+      - name: Build and verify SpringBoard HomeReady daemon
+        working-directory: iDroid
+        run: |
+          mkdir -p build/guest-installer
+          xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=27.0 -O1 -g -Wall -fobjc-arc \\
+            -framework Foundation guest/installer/idroid-installd.m -o build/guest-installer/idroid-installd
+          codesign -f -s - --entitlements guest/installer/entitlements.plist build/guest-installer/idroid-installd
+          codesign --verify --strict build/guest-installer/idroid-installd
+          test -s build/guest-installer/idroid-installd
+          file build/guest-installer/idroid-installd
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guest-installer-daemon
+          path: iDroid/build/guest-installer/idroid-installd
+          if-no-files-found: error
+          retention-days: 1
+
   build:
-    needs: [gpu-bundle, fp16-arm64-emulation, lse-stub-regression]
+    needs: [gpu-bundle, fp16-arm64-emulation, lse-stub-regression, guest-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -87,6 +117,14 @@ jobs:
         run: |
           mkdir -p iDroid/build/gpu
           tar -xf gpu-bundle/gpu-bundle.tar -C iDroid/build/gpu
+      - uses: actions/download-artifact@v8
+        with:
+          name: guest-installer-daemon
+          path: iDroid/build/guest-installer
+      - name: Verify HomeReady daemon before packaging
+        run: |
+          test -s iDroid/build/guest-installer/idroid-installd
+          file iDroid/build/guest-installer/idroid-installd
       - uses: actions/setup-go@v7
         with:
           go-version-file: iDroid/tools/fwprep/go.mod
@@ -166,9 +204,12 @@ jobs:
       - name: Package Android APK
         working-directory: iDroid
         run: |
+          test -s build/guest-installer/idroid-installd
           scripts/build-apk.sh | tee build/apk.log
           test -s build/apk/idroid.apk
           unzip -Z1 build/apk/idroid.apk > build/apk-contents.txt
+          grep -Fxq 'assets/daemons/idroid-installd' build/apk-contents.txt || \\
+            { echo "::error::APK is missing the daemon that publishes SpringBoard HomeReady"; exit 1; }
           for lib in libgpuhost.so libreims_vgpu.so libreims_vgpu_compile.so \
                      libidroid_vulkan.so libvulkan_freedreno.so; do
             grep -Fxq "lib/arm64-v8a/$lib" build/apk-contents.txt ||
