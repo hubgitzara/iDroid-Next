@@ -25,8 +25,8 @@ void handle_sigill(int, siginfo_t*, void* context) {
 __attribute__((noinline)) uint16_t run_fmov_1() {
   uint32_t value = 0;
   asm volatile(
-      ".inst 0x1eee1001\\n"  // fmov h1, #1.0
-      "umov %w0, v1.h[0]\\n"
+      ".inst 0x1eee1001\n"  // fmov h1, #1.0
+      "umov %w0, v1.h[0]\n"
       : "=r"(value)
       :
       : "v1");
@@ -36,8 +36,8 @@ __attribute__((noinline)) uint16_t run_fmov_1() {
 __attribute__((noinline)) uint16_t run_fmov_3() {
   uint32_t value = 0;
   asm volatile(
-      ".inst 0x1ee11001\\n"  // fmov h1, #3.0
-      "umov %w0, v1.h[0]\\n"
+      ".inst 0x1ee11001\n"  // fmov h1, #3.0
+      "umov %w0, v1.h[0]\n"
       : "=r"(value)
       :
       : "v1");
