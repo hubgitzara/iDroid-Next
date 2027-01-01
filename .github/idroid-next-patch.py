@@ -176,4 +176,23 @@ replace_once(
     '  if (old_cpu::needed()) {\n    Hold hold(g_ranges_lock);\n    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;\n  }\n  // HWCAP can be inconsistent on hybrid cores or vendor kernels. Always attempt the\n  // FP16 decoder for a trapped instruction before the feature-based fast path.\n  // Non-FP16 instructions return false without changing the guest context.\n  if (fp16::emulate(m, insn)) return true;\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3 && !g_fp16) return false;'
 )
 
+
+# Subscribe to SpringBoard's edge-triggered startup notification before other daemon
+# setup, and report registration failure instead of silently waiting forever.
+replace_once(
+    "iDroid/guest/installer/idroid-installd.m",
+    '  notify_register_dispatch("com.apple.springboard.finishedstartup", &token,',
+    '  uint32_t status = notify_register_dispatch("com.apple.springboard.finishedstartup", &token,'
+)
+replace_once(
+    "iDroid/guest/installer/idroid-installd.m",
+    '  });\\n}\\n\\n// An alert on the iOS screen (it does not wait for the OK).',
+    '  });\\n  if (status != 0)\\n    NSLog(@"cannot register SpringBoard finished-startup notification: status %u", status);\\n  else\\n    NSLog(@"watching SpringBoard finished-startup notification");\\n}\\n\\n// An alert on the iOS screen (it does not wait for the OK).'
+)
+replace_once(
+    "iDroid/guest/installer/idroid-installd.m",
+    '    watchControls();\\n    watchOrientationLock();\\n    watchHome();  // first: SpringBoard may finish while the inbox is scanned',
+    '    watchHome();  // subscribe before other daemon setup can delay SpringBoard\\'s event\\n    watchControls();\\n    watchOrientationLock();'
+)
+
 print("iDroid-Next: scalar FP16 fallback added beside the existing LSE compatibility layer.")
