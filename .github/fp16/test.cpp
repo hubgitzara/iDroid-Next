@@ -39,7 +39,7 @@ void run(mcontext_t& m, uint32_t instruction) {
 }  // namespace
 
 int main() {
-  // The two FMOV immediates seen in the iDroid guest SIGILL log.
+  // Scalar FMOV immediate coverage; the logged SIGILL is a separate AdvSIMD FP16 opcode.
   {
     mcontext_t m{};
     reset(m);
@@ -53,6 +53,55 @@ int main() {
     reset(m);
     run(m, 0x1ee11001u);  // fmov h1, #3.0
     assert(get_h(m, 1) == 0x4200u);
+  }
+
+  // Exact guest SIGILL opcode: FCMGT v0.4h, v12.4h, v10.4h.
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x4000u;
+    const uint16_t lhs[4] = {0x4000u, 0x3c00u, 0x4200u, 0x7e01u}; // 2, 1, 3, qNaN
+    const uint16_t rhs[4] = {0x3c00u, 0x4000u, 0x4200u, 0x3c00u}; // 1, 2, 3, 1
+    std::memcpy(&fp(m).vregs[12], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[10], rhs, sizeof rhs);
+    run(m, 0x2eca2580u);
+    uint16_t actual[4]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    assert(actual[0] == 0xffffu && actual[1] == 0u &&
+           actual[2] == 0u && actual[3] == 0u);
+    assert((fp(m).vregs[0] >> 64) == 0u); // 4H form clears the upper half.
+    assert(m.pc == 0x4004u);
+  }
+
+  // The Q=1 form compares all eight FP16 lanes.
+  {
+    mcontext_t m{};
+    reset(m);
+    const uint16_t lhs[8] = {0x4000u, 0x3c00u, 0x4200u, 0x4400u,
+                             0x4500u, 0x4600u, 0x4700u, 0x4800u};
+    const uint16_t rhs[8] = {0x3c00u, 0x4000u, 0x4200u, 0x4200u,
+                             0x4400u, 0x4500u, 0x4600u, 0x4700u};
+    std::memcpy(&fp(m).vregs[12], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[10], rhs, sizeof rhs);
+    run(m, 0x6eca2580u);
+    uint16_t actual[8]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    assert(actual[0] == 0xffffu && actual[1] == 0u &&
+           actual[2] == 0u && actual[3] == 0xffffu &&
+           actual[4] == 0xffffu && actual[5] == 0xffffu &&
+           actual[6] == 0xffffu && actual[7] == 0xffffu);
+  }
+
+  // A signaling NaN must set IOC during a vector comparison.
+  {
+    mcontext_t m{};
+    reset(m);
+    const uint16_t lhs[4] = {0x7c01u, 0x3c00u, 0x3c00u, 0x3c00u};
+    const uint16_t rhs[4] = {0x0000u, 0x0000u, 0x0000u, 0x0000u};
+    std::memcpy(&fp(m).vregs[12], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[10], rhs, sizeof rhs);
+    run(m, 0x2eca2580u);
+    assert((fp(m).fpsr & 1u) != 0);
   }
 
   // A normal scalar operation still rounds back to the FP16 representation.
