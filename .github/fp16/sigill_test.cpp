@@ -22,6 +22,28 @@ void handle_sigill(int, siginfo_t*, void* context) {
   ++handled_sigills;
 }
 
+__attribute__((noinline)) uint16_t run_fmov_1() {
+  uint32_t value = 0;
+  asm volatile(
+      ".inst 0x1eee1001\\n"  // fmov h1, #1.0
+      "umov %w0, v1.h[0]\\n"
+      : "=r"(value)
+      :
+      : "v1");
+  return static_cast<uint16_t>(value);
+}
+
+__attribute__((noinline)) uint16_t run_fmov_3() {
+  uint32_t value = 0;
+  asm volatile(
+      ".inst 0x1ee11001\\n"  // fmov h1, #3.0
+      "umov %w0, v1.h[0]\\n"
+      : "=r"(value)
+      :
+      : "v1");
+  return static_cast<uint16_t>(value);
+}
+
 __attribute__((noinline)) void run_fcmgt4(
     const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
   asm volatile(
@@ -123,13 +145,25 @@ int main() {
   sigemptyset(&action.sa_mask);
   if (sigaction(SIGILL, &action, nullptr) != 0) return 1;
 
+  // Exact scalar FP16 FMOV immediates observed in audiomxd/backboardd logs.
+  if (run_fmov_1() != 0x3c00u || handled_sigills != 1) {
+    std::fprintf(stderr, "FMOV #1.0 SIGILL emulation failed (handled=%d)\\n",
+                 static_cast<int>(handled_sigills));
+    return 12;
+  }
+  if (run_fmov_3() != 0x4200u || handled_sigills != 2) {
+    std::fprintf(stderr, "FMOV #3.0 SIGILL emulation failed (handled=%d)\\n",
+                 static_cast<int>(handled_sigills));
+    return 13;
+  }
+
   alignas(16) const uint16_t lhs4[8] = {
       0x4000u, 0x3c00u, 0x4200u, 0x7e01u, 0u, 0u, 0u, 0u};
   alignas(16) const uint16_t rhs4[8] = {
       0x3c00u, 0x4000u, 0x4200u, 0x3c00u, 0u, 0u, 0u, 0u};
   alignas(16) uint16_t out4[8]{};
   run_fcmgt4(lhs4, rhs4, out4);
-  if (handled_sigills != 1 || out4[0] != 0xffffu || out4[1] != 0u ||
+  if (handled_sigills != 3 || out4[0] != 0xffffu || out4[1] != 0u ||
       out4[2] != 0u || out4[3] != 0u || out4[4] != 0u ||
       out4[5] != 0u || out4[6] != 0u || out4[7] != 0u) {
     std::fprintf(stderr, "4H SIGILL emulation failed (handled=%d)\n",
@@ -143,7 +177,7 @@ int main() {
       0x3c00u, 0x4000u, 0x4200u, 0x4200u, 0x4400u, 0x4500u, 0x4600u, 0x4700u};
   alignas(16) uint16_t out8[8]{};
   run_fcmgt8(lhs8, rhs8, out8);
-  if (handled_sigills != 2 || out8[0] != 0xffffu || out8[1] != 0u ||
+  if (handled_sigills != 4 || out8[0] != 0xffffu || out8[1] != 0u ||
       out8[2] != 0u || out8[3] != 0xffffu || out8[4] != 0xffffu ||
       out8[5] != 0xffffu || out8[6] != 0xffffu || out8[7] != 0xffffu) {
     std::fprintf(stderr, "8H SIGILL emulation failed (handled=%d)\n",
@@ -156,7 +190,7 @@ int main() {
       0x3c00u, 0xbc00u, 0x0000u, 0x7c00u, 0u, 0u, 0u, 0u};
   alignas(16) uint16_t fneg_out[8]{};
   run_fneg4(fneg_in, fneg_out);
-  if (handled_sigills != 3 || fneg_out[0] != 0xbc00u ||
+  if (handled_sigills != 5 || fneg_out[0] != 0xbc00u ||
       fneg_out[1] != 0x3c00u || fneg_out[2] != 0x8000u ||
       fneg_out[3] != 0xfc00u || fneg_out[4] != 0u ||
       fneg_out[5] != 0u || fneg_out[6] != 0u || fneg_out[7] != 0u) {
@@ -171,7 +205,7 @@ int main() {
       0x3c00u, 0x3c00u, 0x0000u, 0x7e01u, 0u, 0u, 0u, 0u};
   alignas(16) uint16_t eq_out[8]{};
   run_fcmeq_v0_v0_v1(eq_lhs, eq_rhs, eq_out);
-  if (handled_sigills != 4 || eq_out[0] != 0xffffu ||
+  if (handled_sigills != 8 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
     std::fprintf(stderr, "iconservicesagent FCMEQ v0,v0,v1 failed (handled=%d)\n",
@@ -184,7 +218,7 @@ int main() {
   alignas(16) const uint16_t eq_rhs2[8] = {
       0x4000u, 0x4000u, 0x4200u, 0x4200u, 0u, 0u, 0u, 0u};
   run_fcmeq_v0_v1_v0(eq_lhs2, eq_rhs2, eq_out);
-  if (handled_sigills != 5 || eq_out[0] != 0xffffu ||
+  if (handled_sigills != 7 || eq_out[0] != 0xffffu ||
       eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
       eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
     std::fprintf(stderr, "iconservicesagent FCMEQ v0,v1,v0 failed (handled=%d)\n",
@@ -216,7 +250,7 @@ int main() {
       return 8;
     }
   }
-  if (handled_sigills != 7) return 9;
+  if (handled_sigills != 9) return 9;
 
   alignas(16) const uint16_t eq_lhs8[8] = {
       0x3c00u, 0x4000u, 0x4200u, 0x4400u, 0x8000u, 0x7e01u, 0x7c01u, 0x0001u};
@@ -226,7 +260,7 @@ int main() {
   run_fcmeq8(eq_lhs8, eq_rhs8, eq_out8);
   const uint16_t eq_expected8[8] = {0xffffu, 0xffffu, 0u, 0xffffu,
                                     0xffffu, 0u, 0u, 0xffffu};
-  if (handled_sigills != 8) return 10;
+  if (handled_sigills != 10) return 10;
   for (unsigned i = 0; i < 8; ++i) {
     if (eq_out8[i] != eq_expected8[i]) {
       std::fprintf(stderr, "8H FCMEQ SIGILL emulation failed (handled=%d)\n",
@@ -235,6 +269,6 @@ int main() {
     }
   }
 
-  std::puts("real SIGILL -> FP16 emulation dispatch passed on Cortex-A53 (FCMGT, FNEG, FCMEQ; 4H/8H)");
+  std::puts("real SIGILL -> FP16 emulation dispatch passed on Cortex-A53 (FMOV, FCMGT, FNEG, FCMEQ; 4H/8H)");
   return 0;
 }
