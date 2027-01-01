@@ -45,6 +45,53 @@ __attribute__((noinline)) void run_fcmgt8(
       : "r"(lhs), "r"(rhs), "r"(result)
       : "v0", "v10", "v12", "memory");
 }
+
+__attribute__((noinline)) void run_fneg4(const uint16_t* source, uint16_t* result) {
+  asm volatile(
+      "ldr q0, [%0]\n"
+      ".inst 0x2ef8f800\n"  // fneg v0.4h, v0.4h (SpringBoard)
+      "str q0, [%1]\n"
+      :
+      : "r"(source), "r"(result)
+      : "v0", "memory");
+}
+
+__attribute__((noinline)) void run_fcmeq_v0_v0_v1(
+    const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
+  asm volatile(
+      "ldr q0, [%0]\n"
+      "ldr q1, [%1]\n"
+      ".inst 0x0e412400\n"  // fcmeq v0.4h, v0.4h, v1.4h
+      "str q0, [%2]\n"
+      :
+      : "r"(lhs), "r"(rhs), "r"(result)
+      : "v0", "v1", "memory");
+}
+
+__attribute__((noinline)) void run_fcmeq_v0_v1_v0(
+    const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
+  asm volatile(
+      "ldr q1, [%0]\n"
+      "ldr q0, [%1]\n"
+      ".inst 0x0e402420\n"  // fcmeq v0.4h, v1.4h, v0.4h
+      "str q0, [%2]\n"
+      :
+      : "r"(lhs), "r"(rhs), "r"(result)
+      : "v0", "v1", "memory");
+}
+
+__attribute__((noinline)) void run_fcmeq_v0_v8_v0(
+    const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
+  asm volatile(
+      "ldr q8, [%0]\n"
+      "ldr q0, [%1]\n"
+      ".inst 0x0e402500\n"  // fcmeq v0.4h, v8.4h, v0.4h
+      "str q0, [%2]\n"
+      :
+      : "r"(lhs), "r"(rhs), "r"(result)
+      : "v0", "v8", "memory");
+}
+
 }  // namespace
 
 int main() {
@@ -82,6 +129,60 @@ int main() {
     return 3;
   }
 
-  std::puts("real SIGILL -> FP16 emulation dispatch passed on Cortex-A53");
+
+  alignas(16) const uint16_t fneg_in[8] = {
+      0x3c00u, 0xbc00u, 0x0000u, 0x7c00u, 0u, 0u, 0u, 0u};
+  alignas(16) uint16_t fneg_out[8]{};
+  run_fneg4(fneg_in, fneg_out);
+  if (handled_sigills != 3 || fneg_out[0] != 0xbc00u ||
+      fneg_out[1] != 0x3c00u || fneg_out[2] != 0x8000u ||
+      fneg_out[3] != 0xfc00u || fneg_out[4] != 0u ||
+      fneg_out[5] != 0u || fneg_out[6] != 0u || fneg_out[7] != 0u) {
+    std::fprintf(stderr, "SpringBoard FNEG SIGILL emulation failed (handled=%d)\\n",
+                 static_cast<int>(handled_sigills));
+    return 4;
+  }
+
+  alignas(16) const uint16_t eq_lhs[8] = {
+      0x3c00u, 0x4000u, 0x8000u, 0x7e01u, 0u, 0u, 0u, 0u};
+  alignas(16) const uint16_t eq_rhs[8] = {
+      0x3c00u, 0x3c00u, 0x0000u, 0x7e01u, 0u, 0u, 0u, 0u};
+  alignas(16) uint16_t eq_out[8]{};
+  run_fcmeq_v0_v0_v1(eq_lhs, eq_rhs, eq_out);
+  if (handled_sigills != 4 || eq_out[0] != 0xffffu ||
+      eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
+      eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
+    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v0,v1 failed (handled=%d)\\n",
+                 static_cast<int>(handled_sigills));
+    return 5;
+  }
+
+  alignas(16) const uint16_t eq_lhs2[8] = {
+      0x4000u, 0x3c00u, 0x4200u, 0x4400u, 0u, 0u, 0u, 0u};
+  alignas(16) const uint16_t eq_rhs2[8] = {
+      0x4000u, 0x4000u, 0x4200u, 0x4200u, 0u, 0u, 0u, 0u};
+  run_fcmeq_v0_v1_v0(eq_lhs2, eq_rhs2, eq_out);
+  if (handled_sigills != 5 || eq_out[0] != 0xffffu ||
+      eq_out[1] != 0u || eq_out[2] != 0xffffu || eq_out[3] != 0u ||
+      eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
+    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v1,v0 failed (handled=%d)\\n",
+                 static_cast<int>(handled_sigills));
+    return 6;
+  }
+
+  alignas(16) const uint16_t eq_lhs3[8] = {
+      0x3c00u, 0x4000u, 0x4200u, 0x4400u, 0u, 0u, 0u, 0u};
+  alignas(16) const uint16_t eq_rhs3[8] = {
+      0x3c00u, 0x4000u, 0x4000u, 0x4400u, 0u, 0u, 0u, 0u};
+  run_fcmeq_v0_v8_v0(eq_lhs3, eq_rhs3, eq_out);
+  if (handled_sigills != 6 || eq_out[0] != 0xffffu ||
+      eq_out[1] != 0xffffu || eq_out[2] != 0u || eq_out[3] != 0xffffu ||
+      eq_out[4] != 0u || eq_out[5] != 0u || eq_out[6] != 0u || eq_out[7] != 0u) {
+    std::fprintf(stderr, "iconservicesagent FCMEQ v0,v8,v0 failed (handled=%d)\\n",
+                 static_cast<int>(handled_sigills));
+    return 7;
+  }
+
+  std::puts("real SIGILL -> FP16 emulation dispatch passed on Cortex-A53 (FCMGT, FNEG, FCMEQ)");
   return 0;
 }
