@@ -177,27 +177,118 @@ replace_once(
 )
 
 
-# Subscribe to SpringBoard's edge-triggered startup notification before other daemon
-# setup, and report registration failure instead of silently waiting forever.
+# Make the HomeReady signal edge-safe: subscribe first, then query Darwin's
+# persisted notification state so a daemon started just after SpringBoard still catches up.
 replace_once(
     "iDroid/guest/installer/idroid-installd.m",
-    '  notify_register_dispatch("com.apple.springboard.finishedstartup", &token,',
-    '  uint32_t status = notify_register_dispatch("com.apple.springboard.finishedstartup", &token,'
-)
-replace_once(
-    "iDroid/guest/installer/idroid-installd.m",
-    """  });
+    """// kHomeReady once SpringBoard says it has finished starting (written whole: the app sees it
+// appear by its name).
+static void watchHome(void) {
+  static int token;
+  notify_register_dispatch("com.apple.springboard.finishedstartup", &token,
+                           dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(int t) {
+    (void)t;
+    mkdir("/private/var/idroid", 0755);
+    char part[sizeof kHomeReady + 5];
+    snprintf(part, sizeof part, "%s.part", kHomeReady);
+    int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool written = fd >= 0 && write(fd, "1\\n", 2) == 2;
+    if (fd >= 0 && close(fd) != 0) written = false;
+    if (!written || rename(part, kHomeReady) != 0)
+      NSLog(@"%s: %s", kHomeReady, strerror(errno));
+    else {
+      NSLog(@"the Home Screen is up");
+      dispatch_async(orientationLockQueue(), ^{
+        gSpringBoardReady = YES;
+        publishOrientationLock(YES);  // a new SpringBoard: what it has now
+      });
+    }
+  });
+}""",
+    """// A serial queue prevents a live notification racing the persisted-state catch-up write.
+static dispatch_queue_t homeReadyQueue(void) {
+  static dispatch_queue_t q;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    q = dispatch_queue_create("dev.idroid.home-ready", DISPATCH_QUEUE_SERIAL);
+  });
+  return q;
 }
 
-// An alert on the iOS screen (it does not wait for the OK).""",
-    """  });
-  if (status != 0)
+static void publishHomeReady(void) {
+  if (mkdir("/private/var/idroid", 0755) != 0 && errno != EEXIST) {
+    int err = errno;
+    NSLog(@"cannot create HomeReady directory: %s", strerror(err));
+    return;
+  }
+  char part[sizeof kHomeReady + 5];
+  snprintf(part, sizeof part, "%s.part", kHomeReady);
+  int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+  bool written = fd >= 0;
+  int err = written ? 0 : errno;
+  if (fd >= 0) {
+    if (write(fd, "1\\n", 2) != 2) {
+      written = false;
+      err = errno;
+    }
+    if (close(fd) != 0) {
+      written = false;
+      err = errno;
+    }
+  }
+  if (!written) {
+    unlink(part);
+    NSLog(@"cannot write HomeReady marker: %s", strerror(err));
+    return;
+  }
+  if (rename(part, kHomeReady) != 0) {
+    err = errno;
+    unlink(part);
+    NSLog(@"cannot publish HomeReady marker: %s", strerror(err));
+    return;
+  }
+  NSLog(@"the Home Screen is up");
+  dispatch_async(orientationLockQueue(), ^{
+    gSpringBoardReady = YES;
+    publishOrientationLock(YES);  // a new SpringBoard: what it has now
+  });
+}
+
+// kHomeReady once SpringBoard says it has finished starting (written whole: the app sees it
+// appear by its name). Subscribe before setup, then check the persistent state to close the
+// race where launchd starts this daemon just after SpringBoard's one-shot notification.
+static void watchHome(void) {
+  static int token;
+  dispatch_queue_t q = homeReadyQueue();
+  uint32_t status = notify_register_dispatch("com.apple.springboard.finishedstartup", &token,
+                                              q, ^(int t) {
+    (void)t;
+    publishHomeReady();
+  });
+  if (status != 0) {
     NSLog(@"cannot register SpringBoard finished-startup notification: status %u", status);
-  else
-    NSLog(@"watching SpringBoard finished-startup notification");
-}
+    return;
+  }
+  NSLog(@"watching SpringBoard finished-startup notification");
 
-// An alert on the iOS screen (it does not wait for the OK)."""
+  int checkToken = 0;
+  uint64_t state = 0;
+  status = notify_register_check("com.apple.springboard.finishedstartup", &checkToken);
+  if (status != 0) {
+    NSLog(@"cannot check SpringBoard startup state: status %u", status);
+    return;
+  }
+  status = notify_get_state(checkToken, &state);
+  notify_cancel(checkToken);
+  if (status != 0) {
+    NSLog(@"cannot read SpringBoard startup state: status %u", status);
+    return;
+  }
+  if (state != 0) {
+    NSLog(@"SpringBoard had already finished starting; publishing HomeReady");
+    dispatch_async(q, ^{ publishHomeReady(); });
+  }
+}"""
 )
 replace_once(
     "iDroid/guest/installer/idroid-installd.m",
