@@ -107,6 +107,7 @@ jobs:
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
       - name: Run scalar and AdvSIMD FP16 regression tests
         run: |
+          python3 .github/fp16/verify_sigill_coverage.py
           c++ -std=c++20 -Wall -Wextra \
             -I .github/fp16/test_include \
             -I .github/fp16 \
