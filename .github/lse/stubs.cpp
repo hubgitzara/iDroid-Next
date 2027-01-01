@@ -73,10 +73,10 @@ uint64_t Sites::place(uint64_t site, uint32_t insn, bool cache) {
 }
 
 uint64_t Sites::enter(uint64_t site, uint32_t insn, bool rewrite, bool cache) {
-  // The instruction may have changed after the SIGILL was raised. Returning
-  // site would report success while leaving PC unchanged, causing the same SIGILL
-  // to repeat forever. Let the caller treat this trap as unhandled instead.
-  if (*reinterpret_cast<const uint32_t*>(site) != insn) return 0;
+  // Another thread may have rewritten the faulting word after SIGILL was
+  // raised. Resume at the same PC so the CPU executes the current word (often
+  // the plain replacement); the next trap, if any, will decode that new word.
+  if (*reinterpret_cast<const uint32_t*>(site) != insn) return site;
   Kept& known_site = slot(site);
   const bool again = known_site.site && known_site.insn == insn;
   if (again && !rewrite) return known_site.stub;

@@ -45,20 +45,37 @@ void check_stub(uint32_t insn) {
 
 int main() {
   using namespace idroid;
-  // Representative 32-bit LDADD, SWP, CAS and 64-bit CASP instructions.
-  constexpr uint32_t ldadd = 0xb8240046u;  // ldadd w4, w6, [x2]
-  constexpr uint32_t swp   = 0xb8248046u;  // swp w4, w6, [x2]
-  constexpr uint32_t cas   = 0x88a47c46u;  // cas w4, w6, [x2]
-  constexpr uint32_t casp  = 0x48247c46u;  // casp x4, x5, x6, x7, [x2]
-
-  assert(lse::is_ld_op(ldadd));
-  assert(lse::is_swp(swp));
-  assert(lse::is_cas(cas));
-  assert(lse::is_casp(casp));
-  check_stub(ldadd);
-  check_stub(swp);
-  check_stub(cas);
-  check_stub(casp);
+  // Exercise every LDOP operation class and both W/X widths, with each
+  // acquire/release ordering combination.
+  for (uint32_t size = 0; size < 2; ++size) {
+    for (uint32_t acquire = 0; acquire < 2; ++acquire) {
+      for (uint32_t release = 0; release < 2; ++release) {
+        for (uint32_t op = 0; op < 8; ++op) {
+          const uint32_t insn = (size << 30) | 0x38200000u |
+              (acquire << 23) | (release << 22) | (4u << 16) |
+              (op << 12) | (2u << 5) | 6u;
+          assert(lse::is_ld_op(insn));
+          check_stub(insn);
+        }
+        const uint32_t swp = (size << 30) | 0x38208000u |
+            (acquire << 23) | (release << 22) | (4u << 16) |
+            (2u << 5) | 6u;
+        assert(lse::is_swp(swp));
+        check_stub(swp);
+        const uint32_t cas = (size << 30) | 0x08a07c00u |
+            (acquire << 22) | (4u << 16) | (release << 15) |
+            (2u << 5) | 6u;
+        assert(lse::is_cas(cas));
+        check_stub(cas);
+        const uint32_t casp = (size << 30) | 0x08207c00u |
+            (acquire << 22) | (4u << 16) | (release << 15) |
+            (2u << 5) | 6u;
+        assert(lse::is_casp(casp));
+        check_stub(casp);
+      }
+    }
+  }
+  constexpr uint32_t casp = 0x48247c46u;  // casp x4, x5, x6, x7, [x2]
 
   // A failed CASP compare must branch around the one and only STXP. It must
   // never write the observed old pair back to memory on the mismatch path.
@@ -97,13 +114,14 @@ int main() {
     assert((move & 31u) == 4u);
   }
 
-  // If the faulting instruction was replaced between the trap and lookup,
-  // report it as unhandled rather than resuming at the same PC indefinitely.
+  // If another thread rewrites a trapped instruction first, resume at its
+  // current address so the rewritten plain instruction can execute.
   {
+    constexpr uint32_t ldadd = 0xb8240046u;
     alignas(4) uint32_t actual_instruction = 0xd503201fu;  // NOP, not LDADD
     stubs::Sites sites({nullptr, nullptr});
     const uint64_t site = reinterpret_cast<uint64_t>(&actual_instruction);
-    assert(sites.enter(site, ldadd, false, false) == 0);
+    assert(sites.enter(site, ldadd, false, false) == site);
   }
 
   std::cout << "LSE stub regression tests passed\n";
