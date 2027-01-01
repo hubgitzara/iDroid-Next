@@ -186,13 +186,27 @@ replace_once(
 )
 replace_once(
     "iDroid/guest/installer/idroid-installd.m",
-    '  });\\n}\\n\\n// An alert on the iOS screen (it does not wait for the OK).',
-    '  });\\n  if (status != 0)\\n    NSLog(@"cannot register SpringBoard finished-startup notification: status %u", status);\\n  else\\n    NSLog(@"watching SpringBoard finished-startup notification");\\n}\\n\\n// An alert on the iOS screen (it does not wait for the OK).'
+    """  });
+}
+
+// An alert on the iOS screen (it does not wait for the OK).""",
+    """  });
+  if (status != 0)
+    NSLog(@"cannot register SpringBoard finished-startup notification: status %u", status);
+  else
+    NSLog(@"watching SpringBoard finished-startup notification");
+}
+
+// An alert on the iOS screen (it does not wait for the OK)."""
 )
 replace_once(
     "iDroid/guest/installer/idroid-installd.m",
-    '    watchControls();\\n    watchOrientationLock();\\n    watchHome();  // first: SpringBoard may finish while the inbox is scanned',
-    '    watchHome();  // subscribe before other daemon setup can delay SpringBoard\\'s event\\n    watchControls();\\n    watchOrientationLock();'
+    """    watchControls();
+    watchOrientationLock();
+    watchHome();  // first: SpringBoard may finish while the inbox is scanned""",
+    """    watchHome();  // subscribe before other daemon setup can delay SpringBoard's event
+    watchControls();
+    watchOrientationLock();"""
 )
 
 print("iDroid-Next: scalar FP16 fallback added beside the existing LSE compatibility layer.")
