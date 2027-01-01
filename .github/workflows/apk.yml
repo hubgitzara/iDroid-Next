@@ -211,6 +211,30 @@ jobs:
         run: |
           test -s build/guest-installer/idroid-installd
           scripts/build-apk.sh | tee build/apk.log
+          # Keep AndroidManifest.xml uncompressed and 4-byte aligned. The
+          # upstream ZIP additions can leave it deflated, which Android's
+          # package parser rejects on some devices.
+          SDK="${ANDROID_HOME:-$HOME/dev/env/android-sdk}"
+          BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          APK=build/apk/idroid.apk
+          mkdir -p "$RUNNER_TEMP/idroid-manifest-fix"
+          unzip -p "$APK" AndroidManifest.xml > "$RUNNER_TEMP/idroid-manifest-fix/AndroidManifest.xml"
+          test -s "$RUNNER_TEMP/idroid-manifest-fix/AndroidManifest.xml"
+          zip -q -d "$APK" AndroidManifest.xml
+          (cd "$RUNNER_TEMP/idroid-manifest-fix" && zip -0 -q "$GITHUB_WORKSPACE/iDroid/$APK" AndroidManifest.xml)
+          "$BT/zipalign" -f 4 "$APK" build/apk/aligned.apk
+          "$BT/zipalign" -c -v 4 build/apk/aligned.apk
+          "$BT/apksigner" sign --ks build/debug.keystore --ks-pass pass:android --key-pass pass:android --out build/apk/idroid-fixed.apk build/apk/aligned.apk
+          mv build/apk/idroid-fixed.apk "$APK"
+          "$BT/apksigner" verify --verbose "$APK"
+          python3 - <<'PY'
+          import zipfile
+          p = "build/apk/idroid.apk"
+          with zipfile.ZipFile(p) as z:
+              info = z.getinfo("AndroidManifest.xml")
+              assert info.compress_type == zipfile.ZIP_STORED, "AndroidManifest.xml is still compressed"
+          print("APK manifest storage check passed")
+          PY
           test -s build/apk/idroid.apk
           unzip -Z1 build/apk/idroid.apk > build/apk-contents.txt
           grep -Fxq 'assets/daemons/idroid-installd' build/apk-contents.txt || \
