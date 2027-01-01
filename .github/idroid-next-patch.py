@@ -300,4 +300,38 @@ replace_once(
     watchOrientationLock();"""
 )
 
+
+# Include the actual guest HomeReady sender and marker state in every diagnostic ZIP.
+# This distinguishes a missing LaunchDaemon executable from a missed notification.
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/LogShare.java",
+    "    private LogShare() {}\\n\\n    /** Writes the archive",
+    """    private LogShare() {}
+
+    private static String readinessFile(File file) {
+        if (!file.exists()) return "absent";
+        return "present (file=" + file.isFile()
+                + ", bytes=" + (file.isFile() ? file.length() : 0)
+                + ", executable=" + file.canExecute()
+                + ", modified=" + file.lastModified() + ")";
+    }
+
+    /** Writes the archive"""
+)
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/LogShare.java",
+    """            File home = Kernel.home(c);
+            text(out, "device.txt", "Collected " + new Date() + "\\n\\n" + SettingsActivity.device(c)
+                    + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
+                    + "\\n\\n" + listing(home));""",
+    """            File home = Kernel.home(c);
+            File root = new File(home, "root");
+            text(out, "device.txt", "Collected " + new Date() + "\\n\\n" + SettingsActivity.device(c)
+                    + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
+                    + "\\n\\n--- HomeReady diagnostics ---\\n"
+                    + "idroid-installd: " + readinessFile(new File(root, "usr/libexec/idroid-installd")) + "\\n"
+                    + "home-ready: " + readinessFile(new File(root, "private/var/idroid/home-ready")) + "\\n"
+                    + "launchd cache: " + readinessFile(new File(root, "System/Library/xpc/launchd.plist"))
+                    + "\\n\\n" + listing(home));"""
+)
 print("iDroid-Next: scalar FP16 fallback added beside the existing LSE compatibility layer.")
