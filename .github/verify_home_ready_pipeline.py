@@ -60,6 +60,15 @@ require(kernel, "GuestFiles.install(c, root", "guest files staged before ikernel
 require(guest, 'copyCached(c, "assets/daemons/", new File(root, "usr/libexec"))',
         "daemon asset copied into guest /usr/libexec")
 require(guest, "daemonJobs(c, root", "guest launchd jobs refreshed")
+install_block = guest[guest.index("static void install("):]
+if install_block.index('copyCached(c, "assets/daemons/"') > install_block.index("daemonJobs(c, root"):
+    raise SystemExit("HomeReady pipeline audit failed: daemon registration runs before daemon copy")
+boot_block = kernel[kernel.index("private static State boot("):]
+if boot_block.index("HomeReady.forget(c);") > boot_block.index("GuestFiles.install(c, root"):
+    raise SystemExit("HomeReady pipeline audit failed: stale marker is not cleared before guest staging")
+if boot_block.index("GuestFiles.install(c, root") > boot_block.index("new ProcessBuilder(cmd)"):
+    raise SystemExit("HomeReady pipeline audit failed: guest daemon is not staged before ikernel launch")
+require(kernel, "BootWait.joinUninterruptibly(prepThread)", "guest prep is joined before kernel launch")
 require(fwprep, '"/usr/libexec/idroid-installd"', "launchd executes installed daemon")
 require(fwprep, '"RunAtLoad":        true', "daemon starts at launchd boot")
 require(fwprep, '"KeepAlive":        true', "daemon is restarted if it exits")
