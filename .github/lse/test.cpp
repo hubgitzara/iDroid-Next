@@ -45,9 +45,9 @@ void check_stub(uint32_t insn) {
 
 int main() {
   using namespace idroid;
-  // Exercise every LDOP operation class and both W/X widths, with each
-  // acquire/release ordering combination.
-  for (uint32_t size = 0; size < 2; ++size) {
+  // Exercise every LDOP operation class and all byte/half/word/double
+  // sizes, with each acquire/release ordering combination.
+  for (uint32_t size = 0; size < 4; ++size) {
     for (uint32_t acquire = 0; acquire < 2; ++acquire) {
       for (uint32_t release = 0; release < 2; ++release) {
         for (uint32_t op = 0; op < 8; ++op) {
@@ -67,7 +67,14 @@ int main() {
             (2u << 5) | 6u;
         assert(lse::is_cas(cas));
         check_stub(cas);
-        const uint32_t casp = (size << 30) | 0x08207c00u |
+      }
+    }
+  }
+  // CASP has a single width bit for W-pair / X-pair, plus A/R orderings.
+  for (uint32_t width64 = 0; width64 < 2; ++width64) {
+    for (uint32_t acquire = 0; acquire < 2; ++acquire) {
+      for (uint32_t release = 0; release < 2; ++release) {
+        const uint32_t casp = (width64 << 30) | 0x08207c00u |
             (acquire << 22) | (4u << 16) | (release << 15) |
             (2u << 5) | 6u;
         assert(lse::is_casp(casp));
