@@ -39,7 +39,7 @@ void run(mcontext_t& m, uint32_t instruction) {
 }  // namespace
 
 int main() {
-  // Scalar FMOV immediate coverage; the logged SIGILL is a separate AdvSIMD FP16 opcode.
+  // Scalar FMOV immediates from the audiomxd/backboardd SIGILL diagnostics.
   {
     mcontext_t m{};
     reset(m);
