@@ -73,6 +73,10 @@ jobs:
       - name: Verify pinned iDroid source
         run: |
           test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
+      - name: Apply iDroid-Next source adjustments
+        run: python3 .github/idroid-next-patch.py
+      - name: Audit SpringBoard HomeReady signal end to end
+        run: python3 .github/verify_home_ready_pipeline.py
       - name: Build and verify SpringBoard HomeReady daemon
         working-directory: iDroid
         run: |
