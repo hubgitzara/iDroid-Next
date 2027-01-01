@@ -32,6 +32,12 @@ require(daemon, "notify_register_dispatch", "notification observer registration"
 require(daemon, 'rename(part, kHomeReady)', "atomic publish of ready marker")
 require(daemon, "uint32_t status = notify_register_dispatch", "notification registration status is captured")
 require(daemon, "if (status != 0)", "notification registration failures are logged")
+require(daemon, 'notify_register_check("com.apple.springboard.finishedstartup", &checkToken)',
+        "startup state is queried to recover a missed notification")
+require(daemon, "notify_get_state(checkToken, &state)", "persisted SpringBoard startup state is read")
+require(daemon, "if (state != 0)", "late-start catch-up only publishes on confirmed startup state")
+require(daemon, "dispatch_queue_create(\"dev.idroid.home-ready\", DISPATCH_QUEUE_SERIAL)",
+        "notification and catch-up writes are serialized")
 main = daemon[daemon.index("int main("):]
 require(main, "watchHome();  // subscribe before other daemon setup", "SpringBoard observer is registered first")
 if main.index("watchHome();") > main.index("watchControls();") or main.index("watchHome();") > main.index("watchOrientationLock();"):
