@@ -55,6 +55,78 @@ int main() {
     assert(get_h(m, 1) == 0x4200u);
   }
 
+  // Exact SpringBoard SIGILL: FNEG v0.4h, v0.4h (0x2ef8f800).
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x3800u;
+    const uint16_t source[4] = {0x3c00u, 0xbc00u, 0x0000u, 0x7c00u};
+    std::memcpy(&fp(m).vregs[0], source, sizeof source);
+    run(m, 0x2ef8f800u);
+    uint16_t actual[4]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    assert(actual[0] == 0xbc00u && actual[1] == 0x3c00u &&
+           actual[2] == 0x8000u && actual[3] == 0xfc00u);
+    assert((fp(m).vregs[0] >> 64) == 0u);
+    assert(m.pc == 0x3804u);
+  }
+
+  // Exact iconservicesagent SIGILLs: FCMEQ with three logged register forms.
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x3900u;
+    const uint16_t lhs[4] = {0x3c00u, 0x4000u, 0x8000u, 0x7e01u};
+    const uint16_t rhs[4] = {0x3c00u, 0x3c00u, 0x0000u, 0x7e01u};
+    std::memcpy(&fp(m).vregs[0], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[1], rhs, sizeof rhs);
+    run(m, 0x0e412400u);  // fcmeq v0.4h, v0.4h, v1.4h
+    uint16_t actual[4]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    assert(actual[0] == 0xffffu && actual[1] == 0u &&
+           actual[2] == 0xffffu && actual[3] == 0u);
+    assert((fp(m).vregs[0] >> 64) == 0u);
+    assert(m.pc == 0x3904u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    const uint16_t lhs[4] = {0x4000u, 0x3c00u, 0x4200u, 0x4400u};
+    const uint16_t rhs[4] = {0x4000u, 0x4000u, 0x4200u, 0x4200u};
+    std::memcpy(&fp(m).vregs[1], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[0], rhs, sizeof rhs);
+    run(m, 0x0e402420u);  // fcmeq v0.4h, v1.4h, v0.4h
+    assert(get_h(m, 0) == 0xffffu);
+    uint16_t actual[4]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    assert(actual[1] == 0u && actual[2] == 0xffffu && actual[3] == 0u);
+  }
+  {
+    mcontext_t m{};
+    reset(m);
+    const uint16_t lhs[4] = {0x3c00u, 0x4000u, 0x4200u, 0x4400u};
+    const uint16_t rhs[4] = {0x3c00u, 0x4000u, 0x4000u, 0x4400u};
+    std::memcpy(&fp(m).vregs[8], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[0], rhs, sizeof rhs);
+    run(m, 0x0e402500u);  // fcmeq v0.4h, v8.4h, v0.4h
+    uint16_t actual[4]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    assert(actual[0] == 0xffffu && actual[1] == 0xffffu &&
+           actual[2] == 0u && actual[3] == 0xffffu);
+  }
+
+  // FCMEQ raises IOC for signaling NaNs but not for quiet NaNs.
+  {
+    mcontext_t m{};
+    reset(m);
+    const uint16_t lhs[4] = {0x7c01u, 0x7e01u, 0x3c00u, 0x3c00u};
+    const uint16_t rhs[4] = {0x3c00u, 0x3c00u, 0x3c00u, 0x4000u};
+    std::memcpy(&fp(m).vregs[0], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[1], rhs, sizeof rhs);
+    run(m, 0x0e412400u);
+    assert((fp(m).fpsr & 1u) != 0);
+  }
+
   // Exact guest SIGILL opcode: FCMGT v0.4h, v12.4h, v10.4h.
   {
     mcontext_t m{};
