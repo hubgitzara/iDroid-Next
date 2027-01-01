@@ -1,0 +1,64 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Static integration audit for the SpringBoard -> daemon -> Android panel ready signal."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+IOS = ROOT / "iDroid"
+
+def read(path: str) -> str:
+    p = IOS / path
+    if not p.is_file():
+        raise SystemExit(f"missing source file: {p}")
+    return p.read_text()
+
+def require(source: str, fragment: str, label: str) -> None:
+    if fragment not in source:
+        raise SystemExit(f"HomeReady pipeline audit failed: {label}")
+
+daemon = read("guest/installer/idroid-installd.m")
+home = read("app/src/dev/idroid/panel/HomeReady.java")
+kernel = read("app/src/dev/idroid/panel/Kernel.java")
+activity = read("app/src/dev/idroid/panel/MainActivity.java")
+guest = read("app/src/dev/idroid/panel/GuestFiles.java")
+fwprep = read("tools/fwprep/launchd.go")
+pack = read("scripts/build-apk.sh")
+workflow = (ROOT / ".github/workflows/apk.yml").read_text()
+
+# 1) SpringBoard's documented finished-startup notification is the signal source.
+require(daemon, '"/private/var/idroid/home-ready"', "guest marker path")
+require(daemon, '"com.apple.springboard.finishedstartup"', "SpringBoard finished-startup notification")
+require(daemon, "notify_register_dispatch", "notification observer registration")
+require(daemon, 'rename(part, kHomeReady)', "atomic publish of ready marker")
+require(daemon, 'watchHome();', "daemon registers observer at process startup")
+
+# 2) Android watches the same guest path, checks after installing the observer,
+#    and forwards readiness to PanelView from the activity.
+require(home, '"root/private/var/idroid"', "Android observes the guest marker directory")
+require(home, "FileObserver.MOVED_TO | FileObserver.CLOSE_WRITE | FileObserver.CREATE",
+        "Android watches atomic marker publication")
+require(home, "observer.startWatching();", "Android observer starts")
+require(home, "check();", "Android checks an already-published marker after starting watch")
+require(home, "panel.onReady(ready, stamp);", "ready reaches PanelView")
+require(activity, "homeReady.start();", "activity starts HomeReady after boot")
+
+# 3) Every boot clears stale state, installs the daemon before ikernel starts,
+#    and registers its launchd job with RunAtLoad + KeepAlive.
+require(kernel, "HomeReady.forget(c);", "stale marker cleared before boot")
+require(kernel, "GuestFiles.install(c, root", "guest files staged before ikernel")
+require(guest, 'copyCached(c, "assets/daemons/", new File(root, "usr/libexec"))',
+        "daemon asset copied into guest /usr/libexec")
+require(guest, "daemonJobs(c, root", "guest launchd jobs refreshed")
+require(fwprep, '"/usr/libexec/idroid-installd"', "launchd executes installed daemon")
+require(fwprep, '"RunAtLoad":        true', "daemon starts at launchd boot")
+require(fwprep, '"KeepAlive":        true', "daemon is restarted if it exits")
+
+# 4) Build must produce, sign, transfer, and assert the exact daemon in the APK.
+require(pack, "build/guest-installer/idroid-installd", "APK packaging source")
+require(workflow, "guest-installer-daemon", "dedicated iOS-SDK build artifact")
+require(workflow, "codesign --verify --strict", "guest daemon signature verification")
+require(workflow, "test -s iDroid/build/guest-installer/idroid-installd",
+        "daemon required before Android packaging")
+require(workflow, "assets/daemons/idroid-installd", "final APK asset assertion")
+
+print("HomeReady integration audit passed: SpringBoard notification -> atomic marker -> Android observer -> PanelView; daemon is required in APK.")
