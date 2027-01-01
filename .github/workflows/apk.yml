@@ -78,7 +78,7 @@ jobs:
           LLVM_CONFIG="$(command -v llvm-config-20 || echo /usr/lib/llvm-20/bin/llvm-config)"
           test -x "$LLVM_CONFIG"
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
-      - name: Run scalar FP16 regression tests
+      - name: Run scalar and AdvSIMD FP16 regression tests
         run: |
           c++ -std=c++20 -Wall -Wextra \
             -I .github/fp16/test_include \
@@ -103,8 +103,9 @@ jobs:
           test -s iDroid/kernel/old_cpu.cpp
           grep -q 'fp16::emulate' iDroid/kernel/isa_compat.cpp
           grep -q 'HWCAP_FPHP' iDroid/kernel/isa_compat.cpp
+          grep -q 'HWCAP_ASIMDHP' iDroid/kernel/isa_compat.cpp
           grep -q 'kernel/fp16.cpp' iDroid/CMakeLists.txt
-          grep -q 'CPU_EMULATED = {"atomics", "fphp",' iDroid/app/src/dev/idroid/panel/Setup.java
+          grep -q 'CPU_EMULATED = {"atomics", "fphp", "asimdhp",' iDroid/app/src/dev/idroid/panel/Setup.java
           test -s iDroid/kernel/fp16.cpp
       - name: Prepare GPU sources and Rust Android target
         working-directory: iDroid
