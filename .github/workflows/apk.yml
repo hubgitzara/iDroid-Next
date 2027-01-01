@@ -5,31 +5,57 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 env:
   NDK_VERSION: 29.0.14206865
   RVG_COMMITTED_METALLIBS: 1
 jobs:
   gpu-bundle:
-    runs-on: xcode-27
+    # The FP16/SpringBoard fix does not change GPU sources. Reuse the last
+    # successful bundle from the same pinned iDroid submodule to avoid waiting
+    # for an Xcode runner. Other branches continue building the bundle normally.
+    runs-on: ${{ github.ref == 'refs/heads/fix/fp16-asimdhp-vector-fcmgt' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 60
     steps:
+      - name: Download the already-validated GPU bundle for this kernel-only fix
+        if: github.ref == 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
+        uses: actions/download-artifact@v8
+        with:
+          name: gpu-bundle
+          path: gpu-bundle
+          repository: hubgitzara/iDroid-Next
+          run-id: 53058256279
+          github-token: ${{ github.token }}
+      - name: Verify cached GPU bundle
+        if: github.ref == 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
+        run: |
+          test -s gpu-bundle/gpu-bundle.tar
+          for item in \
+            bundle/reims-graphics.bundle/reims-graphics \
+            bundle-watch/reims-graphics.bundle/reims-graphics \
+            bundle-mac/reims-graphics.bundle/Contents/MacOS/reims-graphics; do
+            tar -tf gpu-bundle/gpu-bundle.tar | grep -Fxq "$item" ||
+              { echo "::error::Cached GPU bundle is missing $item"; exit 1; }
+          done
       - uses: actions/checkout@v7
+        if: github.ref != 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
         with:
           fetch-depth: 0
           submodules: recursive
       - name: Build iOS Metal GPU bundle
+        if: github.ref != 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
         working-directory: iDroid
         run: |
           scripts/gpu-sources.sh reims-vgpu
           JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
-          tar -cf ../gpu-bundle.tar -C build/gpu \
+          tar -cf ../gpu-bundle/gpu-bundle.tar -C build/gpu \
             bundle/reims-graphics.bundle \
             bundle-watch/reims-graphics.bundle \
             bundle-mac/reims-graphics.bundle
       - uses: actions/upload-artifact@v7
         with:
           name: gpu-bundle
-          path: gpu-bundle.tar
+          path: gpu-bundle/gpu-bundle.tar
           if-no-files-found: error
           retention-days: 1
 
