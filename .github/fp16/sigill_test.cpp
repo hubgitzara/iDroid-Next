@@ -56,6 +56,28 @@ __attribute__((noinline)) void run_fneg4(const uint16_t* source, uint16_t* resul
       : "v0", "memory");
 }
 
+__attribute__((noinline)) void run_fneg8(const uint16_t* source, uint16_t* result) {
+  asm volatile(
+      "ldr q0, [%0]\\n"
+      ".inst 0x6ef8f800\\n"  // fneg v0.8h, v0.8h
+      "str q0, [%1]\\n"
+      :
+      : "r"(source), "r"(result)
+      : "v0", "memory");
+}
+
+__attribute__((noinline)) void run_fcmeq8(
+    const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
+  asm volatile(
+      "ldr q8, [%0]\\n"
+      "ldr q0, [%1]\\n"
+      ".inst 0x4e402500\\n"  // fcmeq v0.8h, v8.8h, v0.8h
+      "str q0, [%2]\\n"
+      :
+      : "r"(lhs), "r"(rhs), "r"(result)
+      : "v0", "v8", "memory");
+}
+
 __attribute__((noinline)) void run_fcmeq_v0_v0_v1(
     const uint16_t* lhs, const uint16_t* rhs, uint16_t* result) {
   asm volatile(
@@ -183,6 +205,36 @@ int main() {
     return 7;
   }
 
-  std::puts("real SIGILL -> FP16 emulation dispatch passed on Cortex-A53 (FCMGT, FNEG, FCMEQ)");
+  alignas(16) const uint16_t fneg8_in[8] = {
+      0x3c00u, 0xbc00u, 0x0000u, 0x7c00u, 0x7e01u, 0xfe01u, 0x0001u, 0x8001u};
+  alignas(16) uint16_t fneg8_out[8]{};
+  run_fneg8(fneg8_in, fneg8_out);
+  for (unsigned i = 0; i < 8; ++i) {
+    if (fneg8_out[i] != (fneg8_in[i] ^ 0x8000u)) {
+      std::fprintf(stderr, "8H FNEG SIGILL emulation failed (handled=%d)\\n",
+                   static_cast<int>(handled_sigills));
+      return 8;
+    }
+  }
+  if (handled_sigills != 7) return 9;
+
+  alignas(16) const uint16_t eq_lhs8[8] = {
+      0x3c00u, 0x4000u, 0x4200u, 0x4400u, 0x8000u, 0x7e01u, 0x7c01u, 0x0001u};
+  alignas(16) const uint16_t eq_rhs8[8] = {
+      0x3c00u, 0x4000u, 0x4000u, 0x4400u, 0x0000u, 0x7e01u, 0x7c01u, 0x0001u};
+  alignas(16) uint16_t eq_out8[8]{};
+  run_fcmeq8(eq_lhs8, eq_rhs8, eq_out8);
+  const uint16_t eq_expected8[8] = {0xffffu, 0xffffu, 0u, 0xffffu,
+                                    0xffffu, 0u, 0u, 0xffffu};
+  if (handled_sigills != 8) return 10;
+  for (unsigned i = 0; i < 8; ++i) {
+    if (eq_out8[i] != eq_expected8[i]) {
+      std::fprintf(stderr, "8H FCMEQ SIGILL emulation failed (handled=%d)\\n",
+                   static_cast<int>(handled_sigills));
+      return 11;
+    }
+  }
+
+  std::puts("real SIGILL -> FP16 emulation dispatch passed on Cortex-A53 (FCMGT, FNEG, FCMEQ; 4H/8H)");
   return 0;
 }
