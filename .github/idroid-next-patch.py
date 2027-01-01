@@ -305,7 +305,7 @@ replace_once(
 # This distinguishes a missing LaunchDaemon executable from a missed notification.
 replace_once(
     "iDroid/app/src/dev/idroid/panel/LogShare.java",
-    "    private LogShare() {}\\n\\n    /** Writes the archive",
+    "    private LogShare() {}\n\n    /** Writes the archive",
     """    private LogShare() {}
 
     private static String readinessFile(File file) {
