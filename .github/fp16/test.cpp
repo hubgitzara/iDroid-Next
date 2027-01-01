@@ -176,6 +176,42 @@ int main() {
     assert((fp(m).fpsr & 1u) != 0);
   }
 
+  // Q=1 SpringBoard FNEG form: all eight FP16 lanes must be sign-flipped.
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x3810u;
+    const uint16_t source[8] = {0x3c00u, 0xbc00u, 0x0000u, 0x7c00u,
+                                0x7e01u, 0xfe01u, 0x0001u, 0x8001u};
+    std::memcpy(&fp(m).vregs[0], source, sizeof source);
+    run(m, 0x6ef8f800u);  // fneg v0.8h, v0.8h
+    uint16_t actual[8]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    for (unsigned i = 0; i < 8; ++i) assert(actual[i] == (source[i] ^ 0x8000u));
+    assert(m.pc == 0x3814u);
+  }
+
+  // Q=1 FCMEQ form, including destination/source aliasing in v0.
+  {
+    mcontext_t m{};
+    reset(m);
+    m.pc = 0x3910u;
+    const uint16_t lhs[8] = {0x3c00u, 0x4000u, 0x4200u, 0x4400u,
+                             0x8000u, 0x7e01u, 0x7c01u, 0x0001u};
+    const uint16_t rhs[8] = {0x3c00u, 0x4000u, 0x4000u, 0x4400u,
+                             0x0000u, 0x7e01u, 0x7c01u, 0x0001u};
+    std::memcpy(&fp(m).vregs[8], lhs, sizeof lhs);
+    std::memcpy(&fp(m).vregs[0], rhs, sizeof rhs);
+    run(m, 0x4e402500u);  // fcmeq v0.8h, v8.8h, v0.8h
+    uint16_t actual[8]{};
+    std::memcpy(actual, &fp(m).vregs[0], sizeof actual);
+    const uint16_t expected[8] = {0xffffu, 0xffffu, 0u, 0xffffu,
+                                  0xffffu, 0u, 0u, 0xffffu};
+    for (unsigned i = 0; i < 8; ++i) assert(actual[i] == expected[i]);
+    assert((fp(m).fpsr & 1u) != 0);  // Signaling NaN raises IOC.
+    assert(m.pc == 0x3914u);
+  }
+
   // A normal scalar operation still rounds back to the FP16 representation.
   {
     mcontext_t m{};
