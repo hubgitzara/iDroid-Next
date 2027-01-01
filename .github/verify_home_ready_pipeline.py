@@ -20,6 +20,7 @@ daemon = read("guest/installer/idroid-installd.m")
 home = read("app/src/dev/idroid/panel/HomeReady.java")
 kernel = read("app/src/dev/idroid/panel/Kernel.java")
 activity = read("app/src/dev/idroid/panel/MainActivity.java")
+logshare = read("app/src/dev/idroid/panel/LogShare.java")
 guest = read("app/src/dev/idroid/panel/GuestFiles.java")
 fwprep = read("tools/fwprep/launchd.go")
 pack = read("scripts/build-apk.sh")
@@ -52,6 +53,11 @@ require(home, "observer.startWatching();", "Android observer starts")
 require(home, "check();", "Android checks an already-published marker after starting watch")
 require(home, "panel.onReady(ready, stamp);", "ready reaches PanelView")
 require(activity, "homeReady.start();", "activity starts HomeReady after boot")
+require(logshare, 'new File(root, "usr/libexec/idroid-installd")',
+        "diagnostics report whether the HomeReady sender exists in the guest")
+require(logshare, 'new File(root, "private/var/idroid/home-ready")',
+        "diagnostics report whether SpringBoard published the HomeReady marker")
+require(logshare, "launchd cache:", "diagnostics report whether the launchd cache exists")
 
 # 3) Every boot clears stale state, installs the daemon before ikernel starts,
 #    and registers its launchd job with RunAtLoad + KeepAlive.
