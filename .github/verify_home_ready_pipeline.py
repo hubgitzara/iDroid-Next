@@ -61,7 +61,7 @@ require(guest, 'copyCached(c, "assets/daemons/", new File(root, "usr/libexec"))'
         "daemon asset copied into guest /usr/libexec")
 require(guest, "daemonJobs(c, root", "guest launchd jobs refreshed")
 install_block = guest[guest.index("static void install("):]
-if install_block.index('copyCached(c, "assets/daemons/"') > install_block.index("daemonJobs(c, root"):
+if install_block.index('copyCached(c, "assets/daemons/"') > install_block.index("daemonJobs(c, root, enableSileo"):
     raise SystemExit("HomeReady pipeline audit failed: daemon registration runs before daemon copy")
 boot_block = kernel[kernel.index("private static State boot("):]
 if boot_block.index("HomeReady.forget(c);") > boot_block.index("GuestFiles.install(c, root"):
