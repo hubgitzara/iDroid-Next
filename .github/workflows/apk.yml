@@ -1,40 +1,100 @@
 name: iDroid-Next APK
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 env:
   NDK_VERSION: 29.0.14206865
   RVG_COMMITTED_METALLIBS: 1
 jobs:
   gpu-bundle:
-    runs-on: xcode-27
+    # The FP16/SpringBoard fix does not change GPU sources. Reuse the last
+    # successful bundle from the same pinned iDroid submodule to avoid waiting
+    # for an Xcode runner. Other branches continue building the bundle normally.
+    runs-on: ${{ github.ref == 'refs/heads/fix/fp16-asimdhp-vector-fcmgt' && 'ubuntu-24.04' || 'xcode-27' }}
     timeout-minutes: 60
     steps:
+      - name: Download the already-validated GPU bundle for this kernel-only fix
+        if: github.ref == 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
+        uses: actions/download-artifact@v8
+        with:
+          name: gpu-bundle
+          path: gpu-bundle
+          repository: hubgitzara/iDroid-Next
+          run-id: 53058256279
+          github-token: ${{ github.token }}
+      - name: Verify cached GPU bundle
+        if: github.ref == 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
+        run: |
+          test -s gpu-bundle/gpu-bundle.tar
+          for item in \
+            bundle/reims-graphics.bundle/reims-graphics \
+            bundle-watch/reims-graphics.bundle/reims-graphics \
+            bundle-mac/reims-graphics.bundle/Contents/MacOS/reims-graphics; do
+            tar -tf gpu-bundle/gpu-bundle.tar | grep -Fxq "$item" ||
+              { echo "::error::Cached GPU bundle is missing $item"; exit 1; }
+          done
       - uses: actions/checkout@v7
+        if: github.ref != 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
         with:
           fetch-depth: 0
           submodules: recursive
       - name: Build iOS Metal GPU bundle
+        if: github.ref != 'refs/heads/fix/fp16-asimdhp-vector-fcmgt'
         working-directory: iDroid
         run: |
           scripts/gpu-sources.sh reims-vgpu
           JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
-          tar -cf ../gpu-bundle.tar -C build/gpu \
+          mkdir -p ../gpu-bundle
+          tar -cf ../gpu-bundle/gpu-bundle.tar -C build/gpu \
             bundle/reims-graphics.bundle \
             bundle-watch/reims-graphics.bundle \
             bundle-mac/reims-graphics.bundle
       - uses: actions/upload-artifact@v7
         with:
           name: gpu-bundle
-          path: gpu-bundle.tar
+          path: gpu-bundle/gpu-bundle.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  guest-installer:
+    # This daemon is the sole producer of /private/var/idroid/home-ready.
+    # Build it with Apple's iOS SDK; Ubuntu cannot produce its arm64e Mach-O.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          submodules: recursive
+      - name: Verify pinned iDroid source
+        run: |
+          test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
+      - name: Apply iDroid-Next source adjustments
+        run: python3 .github/idroid-next-patch.py
+      - name: Audit SpringBoard HomeReady signal end to end
+        run: python3 .github/verify_home_ready_pipeline.py
+      - name: Build and verify SpringBoard HomeReady daemon
+        working-directory: iDroid
+        run: |
+          mkdir -p build/guest-installer
+          xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=27.0 -O1 -g -Wall -fobjc-arc -framework Foundation guest/installer/idroid-installd.m -o build/guest-installer/idroid-installd
+          codesign -f -s - --entitlements guest/installer/entitlements.plist build/guest-installer/idroid-installd
+          codesign --verify --strict build/guest-installer/idroid-installd
+          test -s build/guest-installer/idroid-installd
+          file build/guest-installer/idroid-installd
+      - uses: actions/upload-artifact@v7
+        with:
+          name: guest-installer-daemon
+          path: iDroid/build/guest-installer/idroid-installd
           if-no-files-found: error
           retention-days: 1
 
   build:
-    needs: [gpu-bundle, fp16-arm64-emulation, lse-stub-regression]
+    needs: [gpu-bundle, fp16-arm64-emulation, lse-stub-regression, guest-installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
@@ -60,6 +120,14 @@ jobs:
         run: |
           mkdir -p iDroid/build/gpu
           tar -xf gpu-bundle/gpu-bundle.tar -C iDroid/build/gpu
+      - uses: actions/download-artifact@v8
+        with:
+          name: guest-installer-daemon
+          path: iDroid/build/guest-installer
+      - name: Verify HomeReady daemon before packaging
+        run: |
+          test -s iDroid/build/guest-installer/idroid-installd
+          file iDroid/build/guest-installer/idroid-installd
       - uses: actions/setup-go@v7
         with:
           go-version-file: iDroid/tools/fwprep/go.mod
@@ -69,6 +137,8 @@ jobs:
           test "$(git -C iDroid rev-parse HEAD)" = "4dd8a9ade0fcb81839612122e55c1730877cf5cc"
       - name: Apply iDroid-Next source adjustments
         run: python3 .github/idroid-next-patch.py
+      - name: Audit SpringBoard HomeReady signal end to end
+        run: python3 .github/verify_home_ready_pipeline.py
       - name: Install GPU build dependencies
         run: |
           sudo apt-get update -q
@@ -78,8 +148,9 @@ jobs:
           LLVM_CONFIG="$(command -v llvm-config-20 || echo /usr/lib/llvm-20/bin/llvm-config)"
           test -x "$LLVM_CONFIG"
           sudo ln -sf "$LLVM_CONFIG" /usr/local/bin/llvm-config
-      - name: Run scalar FP16 regression tests
+      - name: Run scalar and AdvSIMD FP16 regression tests
         run: |
+          python3 .github/fp16/verify_sigill_coverage.py
           c++ -std=c++20 -Wall -Wextra \
             -I .github/fp16/test_include \
             -I .github/fp16 \
@@ -102,9 +173,15 @@ jobs:
           test -s iDroid/kernel/stubs.cpp
           test -s iDroid/kernel/old_cpu.cpp
           grep -q 'fp16::emulate' iDroid/kernel/isa_compat.cpp
+          grep -q 'if (fp16::emulate(m, insn)) return true;' iDroid/kernel/isa_compat.cpp
+          if grep -q 'g_fp16 && fp16::emulate' iDroid/kernel/isa_compat.cpp; then
+            echo "::error::FP16 SIGILL dispatch must not be skipped by HWCAP flags"
+            exit 1
+          fi
           grep -q 'HWCAP_FPHP' iDroid/kernel/isa_compat.cpp
+          grep -q 'HWCAP_ASIMDHP' iDroid/kernel/isa_compat.cpp
           grep -q 'kernel/fp16.cpp' iDroid/CMakeLists.txt
-          grep -q 'CPU_EMULATED = {"atomics", "fphp",' iDroid/app/src/dev/idroid/panel/Setup.java
+          grep -q 'CPU_EMULATED = {"atomics", "fphp", "asimdhp",' iDroid/app/src/dev/idroid/panel/Setup.java
           test -s iDroid/kernel/fp16.cpp
       - name: Prepare GPU sources and Rust Android target
         working-directory: iDroid
@@ -132,9 +209,36 @@ jobs:
       - name: Package Android APK
         working-directory: iDroid
         run: |
+          test -s build/guest-installer/idroid-installd
           scripts/build-apk.sh | tee build/apk.log
+          # Keep AndroidManifest.xml uncompressed and 4-byte aligned. The
+          # upstream ZIP additions can leave it deflated, which Android's
+          # package parser rejects on some devices.
+          SDK="${ANDROID_HOME:-$HOME/dev/env/android-sdk}"
+          BT="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)"
+          APK=build/apk/idroid.apk
+          mkdir -p "$RUNNER_TEMP/idroid-manifest-fix"
+          unzip -p "$APK" AndroidManifest.xml > "$RUNNER_TEMP/idroid-manifest-fix/AndroidManifest.xml"
+          test -s "$RUNNER_TEMP/idroid-manifest-fix/AndroidManifest.xml"
+          zip -q -d "$APK" AndroidManifest.xml
+          (cd "$RUNNER_TEMP/idroid-manifest-fix" && zip -0 -q "$GITHUB_WORKSPACE/iDroid/$APK" AndroidManifest.xml)
+          "$BT/zipalign" -f 4 "$APK" build/apk/aligned.apk
+          "$BT/zipalign" -c -v 4 build/apk/aligned.apk
+          "$BT/apksigner" sign --ks build/debug.keystore --ks-pass pass:android --key-pass pass:android --out build/apk/idroid-fixed.apk build/apk/aligned.apk
+          mv build/apk/idroid-fixed.apk "$APK"
+          "$BT/apksigner" verify --verbose "$APK"
+          python3 - <<'PY'
+          import zipfile
+          p = "build/apk/idroid.apk"
+          with zipfile.ZipFile(p) as z:
+              info = z.getinfo("AndroidManifest.xml")
+              assert info.compress_type == zipfile.ZIP_STORED, "AndroidManifest.xml is still compressed"
+          print("APK manifest storage check passed")
+          PY
           test -s build/apk/idroid.apk
           unzip -Z1 build/apk/idroid.apk > build/apk-contents.txt
+          grep -Fxq 'assets/daemons/idroid-installd' build/apk-contents.txt || \
+            { echo "::error::APK is missing the daemon that publishes SpringBoard HomeReady"; exit 1; }
           for lib in libgpuhost.so libreims_vgpu.so libreims_vgpu_compile.so \
                      libidroid_vulkan.so libvulkan_freedreno.so; do
             grep -Fxq "lib/arm64-v8a/$lib" build/apk-contents.txt ||
@@ -161,7 +265,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q g++-aarch64-linux-gnu qemu-user
-      - name: Run scalar FP16 tests on emulated ARMv8.0 CPU
+      - name: Run scalar and AdvSIMD FP16 tests on emulated ARMv8.0 CPU
         run: |
           aarch64-linux-gnu-g++ -std=c++20 -Wall -Wextra -march=armv8-a \
             -I .github/fp16/test_include \
@@ -170,6 +274,14 @@ jobs:
             -o /tmp/idroid-fp16-aarch64-tests
           qemu-aarch64 -cpu cortex-a53 -L /usr/aarch64-linux-gnu \
             /tmp/idroid-fp16-aarch64-tests
+      - name: Exercise real SIGILL dispatch for AdvSIMD FP16
+        run: |
+          aarch64-linux-gnu-g++ -std=c++20 -Wall -Wextra -march=armv8-a \
+            -I .github/fp16 \
+            .github/fp16/fp16.cpp .github/fp16/sigill_test.cpp \
+            -o /tmp/idroid-fp16-sigill-tests
+          qemu-aarch64 -cpu cortex-a53 -L /usr/aarch64-linux-gnu \
+            /tmp/idroid-fp16-sigill-tests
 
   lse-stub-regression:
     runs-on: ubuntu-24.04

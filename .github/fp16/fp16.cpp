@@ -255,6 +255,67 @@ bool emulate(mcontext_t& m, uint32_t insn) {
   const uint32_t fpcr = fp->fpcr;
   uint32_t flags = 0;
 
+  // AdvSIMD FNEG Vd.4H / Vd.8H, Vn. SpringBoard reports 0x2ef8f800.
+  if ((insn & 0xbffffc00u) == 0x2ef8f800u) {
+    const unsigned lanes = (insn & (1u << 30)) ? 8u : 4u;
+    uint16_t source[8]{};
+    memcpy(source, &fp->vregs[rn], lanes * sizeof(uint16_t));
+    for (unsigned i = 0; i < lanes; ++i) source[i] ^= 0x8000u;
+    memcpy(&fp->vregs[rd], source, lanes * sizeof(uint16_t));
+    if (lanes == 4) {
+      const uint64_t zero = 0;
+      memcpy(reinterpret_cast<uint8_t*>(&fp->vregs[rd]) + 8, &zero, sizeof zero);
+    }
+    m.pc += 4;
+    return true;
+  }
+
+  // AdvSIMD FCMEQ Vd.4H / Vd.8H, Vn, Vm. Quiet NaNs compare false;
+  // signaling NaNs raise IOC, and FZ16 input handling follows FPCR.
+  if ((insn & 0xbfe0fc00u) == 0x0e402400u) {
+    const unsigned lanes = (insn & (1u << 30)) ? 8u : 4u;
+    uint16_t lhs[8]{}, rhs[8]{}, result[8]{};
+    memcpy(lhs, &fp->vregs[rn], lanes * sizeof(uint16_t));
+    memcpy(rhs, &fp->vregs[rm], lanes * sizeof(uint16_t));
+    for (unsigned i = 0; i < lanes; ++i) {
+      const double x = half_to_double(lhs[i], fpcr, &flags);
+      const double y = half_to_double(rhs[i], fpcr, &flags);
+      if (!is_nan_h(lhs[i]) && !is_nan_h(rhs[i]) && x == y)
+        result[i] = 0xffffu;
+    }
+    memcpy(&fp->vregs[rd], result, lanes * sizeof(uint16_t));
+    if (lanes == 4) {
+      const uint64_t zero = 0;
+      memcpy(reinterpret_cast<uint8_t*>(&fp->vregs[rd]) + 8, &zero, sizeof zero);
+    }
+    fp->fpsr |= flags;
+    m.pc += 4;
+    return true;
+  }
+
+  // AdvSIMD FCMGT Vd.4H / Vd.8H, Vn, Vm. The Q bit selects four or eight lanes.
+  // This is the vector FP16 instruction reported by the iDroid guest SIGILL log.
+  if ((insn & 0xbfe0fc00u) == 0x2ec02400u) {
+    const unsigned lanes = (insn & (1u << 30)) ? 8u : 4u;
+    uint16_t lhs[8]{}, rhs[8]{}, result[8]{};
+    memcpy(lhs, &fp->vregs[rn], lanes * sizeof(uint16_t));
+    memcpy(rhs, &fp->vregs[rm], lanes * sizeof(uint16_t));
+    for (unsigned i = 0; i < lanes; ++i) {
+      const double a = half_to_double(lhs[i], fpcr, &flags);
+      const double b = half_to_double(rhs[i], fpcr, &flags);
+      if (!is_nan_h(lhs[i]) && !is_nan_h(rhs[i]) && a > b)
+        result[i] = 0xffffu;
+    }
+    memcpy(&fp->vregs[rd], result, lanes * sizeof(uint16_t));
+    if (lanes == 4) {
+      const uint64_t zero = 0;
+      memcpy(reinterpret_cast<uint8_t*>(&fp->vregs[rd]) + 8, &zero, sizeof zero);
+    }
+    fp->fpsr |= flags;
+    m.pc += 4;
+    return true;
+  }
+
   // FMOV Hd, #imm8
   if ((insn & 0xffe01fe0u) == 0x1ee01000u) {
     put_h(*fp, rd, immediate_h((insn >> 13) & 0xffu));

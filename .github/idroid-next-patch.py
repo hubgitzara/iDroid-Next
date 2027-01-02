@@ -133,7 +133,7 @@ for name in ("fp16.h", "fp16.cpp"):
 replace_once(
     "iDroid/app/src/dev/idroid/panel/Setup.java",
     'CPU_EMULATED = {"atomics", "lrcpc", "jscvt", "paca", "pacg", "sha3"};',
-    'CPU_EMULATED = {"atomics", "fphp", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
+    'CPU_EMULATED = {"atomics", "fphp", "asimdhp", "lrcpc", "jscvt", "paca", "pacg", "sha3"};'
 )
 replace_once(
     "iDroid/CMakeLists.txt",
@@ -163,7 +163,7 @@ replace_once(
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
     '  g_sha3 = !(hwcap & HWCAP_SHA3);\n',
-    '  g_sha3 = !(hwcap & HWCAP_SHA3);\n  g_fp16 = !(hwcap & HWCAP_FPHP);\n'
+    '  g_sha3 = !(hwcap & HWCAP_SHA3);\n  g_fp16 = !(hwcap & HWCAP_FPHP) || !(hwcap & HWCAP_ASIMDHP);\n'
 )
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
@@ -173,7 +173,165 @@ replace_once(
 replace_once(
     "iDroid/kernel/isa_compat.cpp",
     '  if (old_cpu::needed()) {\n    Hold hold(g_ranges_lock);\n    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;\n  }\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3) return false;',
-    '  if (old_cpu::needed()) {\n    Hold hold(g_ranges_lock);\n    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;\n  }\n  if (g_fp16 && fp16::emulate(m, insn)) return true;\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3 && !g_fp16) return false;'
+    '  if (old_cpu::needed()) {\n    Hold hold(g_ranges_lock);\n    if (old_cpu::emulate(m, insn, g_ranges.contains(m.pc))) return true;\n  }\n  // HWCAP can be inconsistent on hybrid cores or vendor kernels. Always attempt the\n  // FP16 decoder for a trapped instruction before the feature-based fast path.\n  // Non-FP16 instructions return false without changing the guest context.\n  if (fp16::emulate(m, insn)) return true;\n  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_sha3 && !g_fp16) return false;'
 )
 
+
+# Make the HomeReady signal edge-safe: subscribe first, then query Darwin's
+# persisted notification state so a daemon started just after SpringBoard still catches up.
+replace_once(
+    "iDroid/guest/installer/idroid-installd.m",
+    """// kHomeReady once SpringBoard says it has finished starting (written whole: the app sees it
+// appear by its name).
+static void watchHome(void) {
+  static int token;
+  notify_register_dispatch("com.apple.springboard.finishedstartup", &token,
+                           dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^(int t) {
+    (void)t;
+    mkdir("/private/var/idroid", 0755);
+    char part[sizeof kHomeReady + 5];
+    snprintf(part, sizeof part, "%s.part", kHomeReady);
+    int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool written = fd >= 0 && write(fd, "1\\n", 2) == 2;
+    if (fd >= 0 && close(fd) != 0) written = false;
+    if (!written || rename(part, kHomeReady) != 0)
+      NSLog(@"%s: %s", kHomeReady, strerror(errno));
+    else {
+      NSLog(@"the Home Screen is up");
+      dispatch_async(orientationLockQueue(), ^{
+        gSpringBoardReady = YES;
+        publishOrientationLock(YES);  // a new SpringBoard: what it has now
+      });
+    }
+  });
+}""",
+    """// A serial queue prevents a live notification racing the persisted-state catch-up write.
+static dispatch_queue_t homeReadyQueue(void) {
+  static dispatch_queue_t q;
+  static dispatch_once_t once;
+  dispatch_once(&once, ^{
+    q = dispatch_queue_create("dev.idroid.home-ready", DISPATCH_QUEUE_SERIAL);
+  });
+  return q;
+}
+
+static void publishHomeReady(void) {
+  if (mkdir("/private/var/idroid", 0755) != 0 && errno != EEXIST) {
+    int err = errno;
+    NSLog(@"cannot create HomeReady directory: %s", strerror(err));
+    return;
+  }
+  char part[sizeof kHomeReady + 5];
+  snprintf(part, sizeof part, "%s.part", kHomeReady);
+  int fd = open(part, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+  bool written = fd >= 0;
+  int err = written ? 0 : errno;
+  if (fd >= 0) {
+    if (write(fd, "1\\n", 2) != 2) {
+      written = false;
+      err = errno;
+    }
+    if (close(fd) != 0) {
+      written = false;
+      err = errno;
+    }
+  }
+  if (!written) {
+    unlink(part);
+    NSLog(@"cannot write HomeReady marker: %s", strerror(err));
+    return;
+  }
+  if (rename(part, kHomeReady) != 0) {
+    err = errno;
+    unlink(part);
+    NSLog(@"cannot publish HomeReady marker: %s", strerror(err));
+    return;
+  }
+  NSLog(@"the Home Screen is up");
+  dispatch_async(orientationLockQueue(), ^{
+    gSpringBoardReady = YES;
+    publishOrientationLock(YES);  // a new SpringBoard: what it has now
+  });
+}
+
+// kHomeReady once SpringBoard says it has finished starting (written whole: the app sees it
+// appear by its name). Subscribe before setup, then check the persistent state to close the
+// race where launchd starts this daemon just after SpringBoard's one-shot notification.
+static void watchHome(void) {
+  static int token;
+  dispatch_queue_t q = homeReadyQueue();
+  uint32_t status = notify_register_dispatch("com.apple.springboard.finishedstartup", &token,
+                                              q, ^(int t) {
+    (void)t;
+    publishHomeReady();
+  });
+  if (status != 0) {
+    NSLog(@"cannot register SpringBoard finished-startup notification: status %u", status);
+    return;
+  }
+  NSLog(@"watching SpringBoard finished-startup notification");
+
+  int checkToken = 0;
+  uint64_t state = 0;
+  status = notify_register_check("com.apple.springboard.finishedstartup", &checkToken);
+  if (status != 0) {
+    NSLog(@"cannot check SpringBoard startup state: status %u", status);
+    return;
+  }
+  status = notify_get_state(checkToken, &state);
+  notify_cancel(checkToken);
+  if (status != 0) {
+    NSLog(@"cannot read SpringBoard startup state: status %u", status);
+    return;
+  }
+  if (state != 0) {
+    NSLog(@"SpringBoard had already finished starting; publishing HomeReady");
+    dispatch_async(q, ^{ publishHomeReady(); });
+  }
+}"""
+)
+replace_once(
+    "iDroid/guest/installer/idroid-installd.m",
+    """    watchControls();
+    watchOrientationLock();
+    watchHome();  // first: SpringBoard may finish while the inbox is scanned""",
+    """    watchHome();  // subscribe before other daemon setup can delay SpringBoard's event
+    watchControls();
+    watchOrientationLock();"""
+)
+
+
+# Include the actual guest HomeReady sender and marker state in every diagnostic ZIP.
+# This distinguishes a missing LaunchDaemon executable from a missed notification.
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/LogShare.java",
+    "    private LogShare() {}\n\n    /** Writes the archive",
+    """    private LogShare() {}
+
+    private static String readinessFile(File file) {
+        if (!file.exists()) return "absent";
+        return "present (file=" + file.isFile()
+                + ", bytes=" + (file.isFile() ? file.length() : 0)
+                + ", executable=" + file.canExecute()
+                + ", modified=" + file.lastModified() + ")";
+    }
+
+    /** Writes the archive"""
+)
+replace_once(
+    "iDroid/app/src/dev/idroid/panel/LogShare.java",
+    """            File home = Kernel.home(c);
+            text(out, "device.txt", "Collected " + new Date() + "\\n\\n" + SettingsActivity.device(c)
+                    + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
+                    + "\\n\\n" + listing(home));""",
+    """            File home = Kernel.home(c);
+            File root = new File(home, "root");
+            text(out, "device.txt", "Collected " + new Date() + "\\n\\n" + SettingsActivity.device(c)
+                    + "- Saved IPv4 default route: " + NetworkSummary.ipv4(new File(home, "network-v4"))
+                    + "\\n\\n--- HomeReady diagnostics ---\\n"
+                    + "idroid-installd: " + readinessFile(new File(root, "usr/libexec/idroid-installd")) + "\\n"
+                    + "home-ready: " + readinessFile(new File(root, "private/var/idroid/home-ready")) + "\\n"
+                    + "launchd cache: " + readinessFile(new File(root, "System/Library/xpc/launchd.plist"))
+                    + "\\n\\n" + listing(home));"""
+)
 print("iDroid-Next: scalar FP16 fallback added beside the existing LSE compatibility layer.")
